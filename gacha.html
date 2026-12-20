@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Bitcrown — Hero Gacha</title>
+  <link rel="stylesheet" href="styles.css">
+  <script>window.BITCROWN_PAGE = 'gacha';</script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/sprites.js"></script>
+  <script defer src="js/assets.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/vfx.js"></script>
+  <script defer src="js/world.js"></script>
+  <script defer src="js/game.js"></script>
+  <script defer src="js/ui.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/main.js"></script>
+</head>
+<body>
+  <main class="cabinet">
+    <div class="screen-frame">
+      <canvas id="game-canvas" width="640" height="360" aria-label="Bitcrown Hero Gacha"></canvas>
+    </div>
+
+    <div class="controls-bar" aria-label="Panduan Kontrol Gacha">
+      <span class="hint"><kbd>Space</kbd> / <kbd>Enter</kbd> Summon Hero</span>
+      <span class="hint"><kbd>G</kbd> / <kbd>Esc</kbd> Kembali ke Menu Utama</span>
+      <span class="hint"><kbd>M</kbd> Mute</span>
+    </div>
+  </main>
+</body>
+</html>

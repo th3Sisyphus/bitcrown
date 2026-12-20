@@ -1,0 +1,2080 @@
+window.Bitcrown = window.Bitcrown || {};
+
+Bitcrown.Game = (function () {
+  var CONFIG = Bitcrown.CONFIG;
+  var World = Bitcrown.World;
+
+  function playSfx(key, volumeScale) {
+    if (Bitcrown.Audio) {
+      Bitcrown.Audio.play(key, volumeScale);
+    }
+  }
+
+  function spawnVfx(state, type, x, y, opts) {
+    if (Bitcrown.Vfx) {
+      Bitcrown.Vfx.spawn(state, type, x, y, opts);
+    }
+  }
+
+  function setAnnouncement(state, text, subtext, duration) {
+    state.announcement.text = text;
+    state.announcement.subtext = subtext || '';
+    state.announcement.duration = duration || 2.4;
+    state.announcement.timer = state.announcement.duration;
+  }
+
+  function persistMeta(state) {
+    World.saveMeta({
+      bestDay: state.bestDay,
+      highScore: state.highScore,
+      gems: state.gems,
+      unlockedHeroes: state.unlockedHeroes,
+      heroStars: state.heroStars,
+      pityCount: state.pityCount,
+      lastHeroId: World.isHeroUnlocked(state, state.heroId) ? state.heroId : 'squire',
+      lastDifficultyId: state.difficultyId || 'normal',
+      unlockedStage: state.unlockedStage || 1,
+      clearedStages: state.clearedStages || [],
+      lastStageId: World.isStageUnlocked(state, state.stageId) ? state.stageId : 1
+    });
+  }
+
+  function recordProgress(state) {
+    var changed = false;
+    if (state.day > state.bestDay) {
+      state.bestDay = state.day;
+      changed = true;
+    }
+    if (state.score > state.highScore) {
+      state.highScore = state.score;
+      changed = true;
+    }
+    if (changed) {
+      persistMeta(state);
+    }
+  }
+
+  function awardGems(state, amount, x, y) {
+    if (!amount || amount <= 0) {
+      return;
+    }
+    state.gems += amount;
+    state.runGemsEarned += amount;
+    playSfx('gem_collect');
+    if (x !== undefined && y !== undefined) {
+      addFloatingText(state, x, y, '+' + amount + ' GEMS', '#64f4ff');
+    }
+    persistMeta(state);
+  }
+
+  function getStarMult(state, hero) {
+    var stars = World.getHeroStars(state, hero.id);
+    return 1 + 0.1 * Math.max(0, stars - 1);
+  }
+
+  function resetIntoState(target, fresh) {
+    var keys = Object.keys(fresh);
+    for (var i = 0; i < keys.length; i++) {
+      target[keys[i]] = fresh[keys[i]];
+    }
+  }
+
+  function startNewGame(state, difficultyId, heroId, stageId) {
+    var diffId = difficultyId || state.difficultyId || 'normal';
+    var chosenHero = heroId || state.heroId || 'squire';
+    if (!World.isHeroUnlocked(state, chosenHero)) {
+      chosenHero = 'squire';
+    }
+    var chosenStage = stageId || state.stageId || 1;
+    if (!World.isStageUnlocked(state, chosenStage)) {
+      chosenStage = 1;
+    }
+    state.difficultyId = diffId;
+    state.heroId = chosenHero;
+    state.stageId = chosenStage;
+    persistMeta(state);
+    var fresh = World.createState('day', diffId, chosenHero, chosenStage);
+    resetIntoState(state, fresh);
+  }
+
+  function continueEndless(state) {
+    if (state.phase !== 'victory') {
+      return;
+    }
+    state.endless = true;
+    state.day = World.getStage(state).days + 1;
+    if (state.bossDefeatedLastNight) {
+      openCardSelect(state, true, 'BOSS REWARD! PICK A CARD');
+    } else {
+      startDayPhase(state);
+      setAnnouncement(state, 'ENDLESS DAY ' + state.day, 'SURVIVE AS LONG AS YOU CAN', 2.8);
+    }
+  }
+
+  function spawnCoins(state, x, y, count, spreadVx, pickupDelay) {
+    var spread = spreadVx || 48;
+    var delay = pickupDelay !== undefined ? pickupDelay : 0.25;
+    for (var i = 0; i < count; i++) {
+      var dir = i % 2 === 0 ? 1 : -1;
+      var jitter = (Math.random() - 0.5) * 26;
+      state.droppedCoins.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y,
+        vx: dir * (16 + Math.random() * spread * 0.6) + jitter,
+        vy: -(55 + Math.random() * 45),
+        pickupDelay: delay,
+        life: CONFIG.COIN_LIFE,
+        anim: Math.random() * 6
+      });
+    }
+  }
+
+  function spawnParticles(state, x, y, color, count, speed, gravity) {
+    var spd = speed || 55;
+    var grav = gravity !== undefined ? gravity : 160;
+    for (var i = 0; i < count; i++) {
+      var angle = Math.random() * Math.PI * 2;
+      var mag = 12 + Math.random() * spd;
+      state.particles.push({
+        x: x,
+        y: y,
+        vx: Math.cos(angle) * mag,
+        vy: Math.sin(angle) * mag - 24,
+        gravity: grav,
+        color: color,
+        size: Math.random() < 0.35 ? 2 : 1,
+        life: 0.35 + Math.random() * 0.35,
+        maxLife: 0.7
+      });
+    }
+  }
+
+  function addFloatingText(state, x, y, text, color) {
+    state.floatingTexts.push({
+      x: x,
+      y: y,
+      vy: -18,
+      text: text,
+      color: color || '#ffffff',
+      life: 1.0,
+      maxLife: 1.0
+    });
+  }
+
+  function findActiveSlot(state) {
+    var best = null;
+    var bestDist = CONFIG.KING.interactRadius;
+    for (var i = 0; i < state.slots.length; i++) {
+      var slot = state.slots[i];
+      var dist = Math.abs(state.king.x - slot.x);
+      if (dist <= bestDist) {
+        var act = World.getSlotAction(slot, state);
+        if (act.action !== 'none') {
+          best = slot;
+          bestDist = dist;
+        }
+      }
+    }
+    return best;
+  }
+
+  function handleSlotInteraction(state) {
+    var slot = findActiveSlot(state);
+    if (!slot) {
+      return;
+    }
+
+    var spec = CONFIG.BUILDINGS[slot.type];
+    var act = World.getSlotAction(slot, state);
+
+    if (act.action === 'none') {
+      return;
+    }
+    if (act.action === 'cooldown') {
+      playSfx('ui_error');
+      addFloatingText(state, slot.x, CONFIG.GROUND_Y - 36, 'REPAIR COOLDOWN', '#ff9f43');
+      return;
+    }
+    if (!act.canAfford) {
+      playSfx('ui_error');
+      addFloatingText(state, slot.x, CONFIG.GROUND_Y - 34, 'NEED ' + act.cost + 'G', '#ff6b6b');
+      return;
+    }
+
+    state.coins -= act.cost;
+
+    if (act.action === 'build') {
+      slot.built = true;
+      slot.level = 1;
+      slot.fireTimer = 0.25;
+      slot.shotCount = 0;
+      slot.repairCooldown = 0;
+      slot.outOfCombatTimer = 0;
+      if (slot.type === 'wall') {
+        slot.maxHp = World.getWallMaxHp(1, state);
+        slot.hp = slot.maxHp;
+      } else if (slot.type === 'farm' && spec.buildInstantCoins > 0) {
+        spawnCoins(state, slot.x, CONFIG.GROUND_Y - 12, spec.buildInstantCoins, 34, 0.2);
+      }
+      state.score += 25;
+      playSfx('build');
+      spawnParticles(state, slot.x, CONFIG.GROUND_Y - 10, '#e3c07b', 10, 50, 140);
+      addFloatingText(
+        state,
+        slot.x,
+        CONFIG.GROUND_Y - 36,
+        slot.type === 'farm' ? 'FARM +' + spec.buildInstantCoins + 'G!' : spec.name + ' BUILT!',
+        '#ffd24a'
+      );
+    } else if (act.action === 'repair') {
+      var prevHp = slot.hp;
+      slot.hp = Math.min(slot.maxHp, slot.hp + spec.repairAmount);
+      slot.repairCooldown = spec.repairCooldown;
+      var healed = slot.hp - prevHp;
+      playSfx('wall_repair');
+      spawnVfx(state, 'wind_spiral', slot.x, CONFIG.GROUND_Y - 4, { scale: 0.9 });
+      spawnParticles(state, slot.x, CONFIG.GROUND_Y - 14, '#9de3ff', 8, 45, 130);
+      addFloatingText(state, slot.x, CONFIG.GROUND_Y - 34, '+' + healed + ' HP', '#8ff073');
+    } else if (act.action === 'upgrade') {
+      slot.level += 1;
+      if (slot.type === 'wall') {
+        slot.maxHp = World.getWallMaxHp(slot.level, state);
+        slot.hp = slot.maxHp;
+        slot.repairCooldown = 0;
+      }
+      state.score += 40 * slot.level;
+      playSfx(slot.type === 'wall' || slot.type === 'tower' ? 'upgrade_defense' : 'upgrade');
+      spawnParticles(state, slot.x, CONFIG.GROUND_Y - 16, '#ffd24a', 14, 60, 140);
+      addFloatingText(state, slot.x, CONFIG.GROUND_Y - 38, spec.name + ' LV' + slot.level + '!', '#ffe66d');
+    }
+  }
+
+  function openCardSelect(state, guaranteeEpic, reason) {
+    var choices = World.rollCardChoices(state, guaranteeEpic);
+    if (choices.length === 0) {
+      state.bossDefeatedLastNight = false;
+      startDayPhase(state);
+      return;
+    }
+    state.phase = 'card_select';
+    state.cardChoices = choices;
+    state.selectedCardIndex = 0;
+    state.cardReason = reason || 'CHOOSE A ROYAL CARD';
+  }
+
+  function applyCard(state, card) {
+    if (!card) {
+      return;
+    }
+    var current = state.cards[card.id] || 0;
+    state.cards[card.id] = current + 1;
+    if (state.cardList.indexOf(card.id) === -1) {
+      state.cardList.push(card.id);
+    }
+
+    if (card.id === 'thick_mortar') {
+      for (var i = 0; i < state.slots.length; i++) {
+        var slot = state.slots[i];
+        if (slot.type === 'wall' && slot.built && slot.level > 0) {
+          var prevMax = slot.maxHp;
+          slot.maxHp = World.getWallMaxHp(slot.level, state);
+          slot.hp = Math.min(slot.maxHp, slot.hp + Math.max(0, slot.maxHp - prevMax));
+        }
+      }
+    }
+
+    state.cardChoices = [];
+    state.bossDefeatedLastNight = false;
+    playSfx('card_pick');
+    spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 18, '#ffe66d', 16, 65, 110);
+    addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, card.name + '!', '#ffe66d');
+    startDayPhase(state);
+  }
+
+  function startDuskPhase(state) {
+    if (state.waveQueue.length === 0) {
+      var diff = World.getDifficulty(state);
+      var stage = World.getStage(state);
+      var plan = World.buildWavePlan(state.day, diff, state.isBloodMoon, stage);
+      state.waveQueue = plan.queue;
+      state.waveTotal = plan.total;
+      state.waveSides = plan.sides;
+      state.bossType = plan.bossType;
+      state.bossSide = plan.bossSide;
+    }
+    state.phase = 'dusk';
+    state.phaseTimer = CONFIG.DUSK_DURATION;
+    state.spawnTimer = 0;
+
+    var title = state.bossType
+      ? 'BOSS NIGHT!'
+      : state.isBloodMoon
+        ? 'BLOOD MOON!'
+        : 'DUSK FALLS';
+    var sub = state.bossType
+      ? CONFIG.ENEMIES[state.bossType].name + ' (' + state.bossSide.toUpperCase() + ')'
+      : 'ENEMIES ' + World.formatSideHint(state.waveSides);
+    setAnnouncement(state, title, sub, 2.8);
+    if (state.bossType) {
+      playSfx('boss_spawn');
+    } else if (state.isBloodMoon) {
+      playSfx('blood_moon');
+    } else {
+      playSfx('dusk_horn');
+    }
+  }
+
+  function startNightPhase(state) {
+    state.phase = 'night';
+    state.phaseTimer = 0;
+    state.spawnTimer = 0;
+    setAnnouncement(
+      state,
+      state.isBloodMoon ? 'BLOOD NIGHT ' + state.day : 'NIGHT ' + state.day,
+      state.bossType ? 'SLAY THE BOSS!' : 'DEFEND THE KINGDOM!',
+      2.2
+    );
+  }
+
+  function startDawnPhase(state) {
+    var diff = World.getDifficulty(state);
+    state.phase = 'dawn';
+    state.phaseTimer = CONFIG.DAWN_DURATION;
+    state.score += 100 * state.day;
+
+    var leftover = state.droppedCoins.length;
+    if (leftover > 0) {
+      state.coins += leftover;
+      state.droppedCoins = [];
+      playSfx('coin_collect');
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, '+' + leftover + 'G COLLECTED', '#ffe66d');
+    }
+
+    var hero = World.getHero(state);
+    var healAmount = diff.keepDawnHeal
+      + (hero.dawnKeepHealBonus || 0)
+      + (World.getCardStacks(state, 'royal_guard') > 0 ? 20 : 0);
+    if (healAmount > 0 && state.keep.hp < state.keep.maxHp) {
+      var prevKeepHp = state.keep.hp;
+      state.keep.hp = Math.min(state.keep.maxHp, state.keep.hp + healAmount);
+      var healedKeep = state.keep.hp - prevKeepHp;
+      if (healedKeep > 0) {
+        addFloatingText(state, state.keep.x, CONFIG.GROUND_Y - 64, '+' + healedKeep + ' KEEP HP', '#8ff073');
+      }
+    }
+
+    var baseBonus = CONFIG.SURVIVAL_BONUS_BASE + Math.floor(state.day / 2);
+    var bonus = state.isBloodMoon ? baseBonus * 2 : baseBonus;
+    spawnCoins(state, state.keep.x, CONFIG.GROUND_Y - 22, bonus, 45, 0.3);
+    addFloatingText(
+      state,
+      state.keep.x,
+      CONFIG.GROUND_Y - 52,
+      state.isBloodMoon ? '2X +' + bonus + 'G BONUS' : '+' + bonus + 'G BONUS',
+      '#ffd24a'
+    );
+    var dawnGems = CONFIG.GACHA.DAWN_GEMS[diff.id] || 15;
+    awardGems(state, dawnGems, state.keep.x, CONFIG.GROUND_Y - 76);
+    recordProgress(state);
+    playSfx('dawn_chime');
+    setAnnouncement(state, 'DAWN!', 'NIGHT ' + state.day + ' SURVIVED', 2.2);
+  }
+
+  function startDayPhase(state) {
+    var diff = World.getDifficulty(state);
+    var stage = World.getStage(state);
+    var bloodMoon = World.isBloodMoonDay(state.day, diff, stage);
+    var plan = World.buildWavePlan(state.day, diff, bloodMoon, stage);
+
+    state.phase = 'day';
+    state.isBloodMoon = bloodMoon;
+    state.phaseTimer = diff.dayDuration;
+    state.waveQueue = plan.queue;
+    state.waveTotal = plan.total;
+    state.waveSides = plan.sides;
+    state.bossType = plan.bossType;
+    state.bossSide = plan.bossSide;
+    state.spawnTimer = 0;
+
+    // Harvest farms
+    var farmSpec = CONFIG.BUILDINGS.farm;
+    var bonusYield = World.getCardStacks(state, 'golden_harvest') * 2;
+    for (var i = 0; i < state.slots.length; i++) {
+      var slot = state.slots[i];
+      if (slot.built && slot.type === 'farm' && slot.level > 0) {
+        var yieldCoins = farmSpec.levels[slot.level - 1].coinsPerDay + bonusYield;
+        spawnCoins(state, slot.x, CONFIG.GROUND_Y - 14, yieldCoins, 34, 0.2);
+        addFloatingText(state, slot.x, CONFIG.GROUND_Y - 26, '+' + yieldCoins + 'G', '#ffe66d');
+      }
+    }
+
+    var title = (state.endless ? 'ENDLESS DAY ' : 'DAY ') + state.day;
+    var sub = plan.bossType
+      ? 'BOSS TONIGHT: ' + plan.bossSide.toUpperCase()
+      : bloodMoon
+        ? 'BLOOD MOON TONIGHT!'
+        : 'THREAT: ' + World.formatSideHint(plan.sides);
+    setAnnouncement(state, title, sub, 2.8);
+  }
+
+  function triggerGameOver(state, reason) {
+    state.phase = 'gameover';
+    state.gameOverReason = reason;
+    state.paused = false;
+    playSfx('game_over');
+    recordProgress(state);
+  }
+
+  function triggerVictory(state) {
+    var stage = World.getStage(state);
+    var isFirstClear = !World.isStageCleared(state, stage.id);
+    if (isFirstClear) {
+      state.clearedStages.push(stage.id);
+      state.firstClearAwarded = true;
+    }
+    if (stage.id < CONFIG.STAGES.length && state.unlockedStage < stage.id + 1) {
+      state.unlockedStage = stage.id + 1;
+    }
+    state.phase = 'victory';
+    state.score += 500 + stage.id * 150;
+    state.paused = false;
+    playSfx('victory');
+    spawnVfx(state, 'gold_burst', 90, 56, { screen: true, scale: 1.2 });
+    spawnVfx(state, 'gold_burst', 230, 56, { screen: true, scale: 1.2 });
+    var gemReward = (stage.clearGems || CONFIG.GACHA.VICTORY_GEMS) + (isFirstClear ? (stage.firstClearGems || 0) : 0);
+    awardGems(state, gemReward, state.keep.x, CONFIG.GROUND_Y - 76);
+    recordProgress(state);
+    persistMeta(state);
+  }
+
+  function spawnEnemy(state, type, side, elite, overrideX) {
+    var spec = CONFIG.ENEMIES[type];
+    var diff = World.getDifficulty(state);
+    var stage = World.getStage(state);
+    var dayIdx = Math.max(0, state.day - 1);
+    var scaleHp = 1 + dayIdx * CONFIG.WAVE_SCALE.hpPerDay;
+    var scaleDmg = 1 + dayIdx * CONFIG.WAVE_SCALE.dmgPerDay;
+    var isElite = Boolean(elite && !spec.boss);
+
+    var hp = Math.round(
+      spec.hp * scaleHp * diff.hpMult * (stage.hpMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteHpMult : 1)
+    );
+    var dmg = Math.round(
+      spec.damage * scaleDmg * diff.dmgMult * (stage.dmgMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteDmgMult : 1)
+    );
+
+    var speedMult = diff.speedMult;
+    if (state.isBloodMoon) {
+      speedMult *= CONFIG.WAVE_SCALE.bloodMoonSpeedMult;
+    }
+    var bloodPactStacks = World.getCardStacks(state, 'blood_pact');
+    if (bloodPactStacks > 0) {
+      speedMult *= 1 + 0.15 * bloodPactStacks;
+    }
+
+    var dir = side === 'left' ? 1 : -1;
+    var x = overrideX !== undefined ? overrideX : (side === 'left' ? -CONFIG.SPAWN_X : CONFIG.SPAWN_X);
+    var y = spec.flying ? CONFIG.GROUND_Y - spec.flyAltitude : CONFIG.GROUND_Y;
+
+    var enemy = {
+      type: type,
+      name: spec.name,
+      side: side,
+      dir: dir,
+      x: x,
+      y: y,
+      hp: hp,
+      maxHp: hp,
+      speed: spec.speed * speedMult,
+      damage: dmg,
+      attackInterval: spec.attackInterval,
+      attackTimer: 0.2,
+      drop: spec.drop + (isElite ? 1 : 0),
+      score: Math.round(spec.score * (isElite ? 1.5 : 1)),
+      width: spec.width,
+      height: spec.height,
+      radius: spec.radius,
+      flying: Boolean(spec.flying),
+      ranged: Boolean(spec.ranged),
+      attackRange: spec.attackRange || 0,
+      projType: spec.projType || null,
+      projSpeed: spec.projSpeed || 115,
+      burstCount: spec.burstCount || 1,
+      ignoreWall: Boolean(spec.ignoreWall),
+      arrowResist: spec.arrowResist || 0,
+      sapper: Boolean(spec.sapper),
+      boss: Boolean(spec.boss),
+      elite: isElite,
+      summonType: spec.summonType || 'goblin',
+      summonSteps: spec.summonSteps ? spec.summonSteps.slice() : [],
+      summonedIndex: 0,
+      stunTimer: 0,
+      slowTimer: 0,
+      burnTimer: 0,
+      burnTick: 0,
+      hitFlash: 0,
+      animTime: Math.random() * 2
+    };
+    state.enemies.push(enemy);
+    if (enemy.boss) {
+      playSfx('boss_spawn');
+    }
+    return enemy;
+  }
+
+  function applyDamageToEnemy(state, enemy, rawDamage, opts) {
+    var idx = state.enemies.indexOf(enemy);
+    if (idx === -1) {
+      return false;
+    }
+    var o = opts || {};
+    var dmg = rawDamage;
+    if (o.isArrow && !o.ignoreResist && enemy.arrowResist > 0) {
+      dmg = Math.max(1, Math.round(dmg * (1 - enemy.arrowResist)));
+    }
+
+    enemy.hp -= dmg;
+    enemy.hitFlash = 0.12;
+    if (o.slow) {
+      enemy.slowTimer = Math.max(enemy.slowTimer, 2.4);
+    }
+    if (o.burn) {
+      enemy.burnTimer = Math.max(enemy.burnTimer, 3.0);
+    }
+
+    // Boss summons escorts at HP thresholds
+    if (enemy.boss && enemy.hp > 0 && enemy.summonedIndex < enemy.summonSteps.length) {
+      var threshold = enemy.summonSteps[enemy.summonedIndex];
+      if (enemy.hp / enemy.maxHp <= threshold) {
+        enemy.summonedIndex += 1;
+        var count = CONFIG.ENEMIES[enemy.type].summonCount || 2;
+        var sType = enemy.summonType || 'goblin';
+        for (var s = 0; s < count; s++) {
+          var offset = (s + 1) * 14 * (-enemy.dir);
+          spawnEnemy(state, sType, enemy.side, false, enemy.x + offset);
+        }
+        state.camera.shake = Math.max(state.camera.shake, 3);
+        addFloatingText(state, enemy.x, enemy.y - enemy.height - 10, 'SUMMON!', '#ff6b6b');
+      }
+    }
+
+    if (enemy.hp <= 0) {
+      var killIdx = state.enemies.indexOf(enemy);
+      if (killIdx !== -1) {
+        state.enemies.splice(killIdx, 1);
+      }
+      state.kills += 1;
+      state.score += enemy.score;
+
+      var drop = enemy.drop;
+      var hero = World.getHero(state);
+      if (hero.bonusDropChance > 0 && Math.random() < hero.bonusDropChance) {
+        drop += 1;
+      }
+      var bountyStacks = World.getCardStacks(state, 'bounty_hunter');
+      if (bountyStacks > 0 && Math.random() < Math.min(0.9, 0.3 * bountyStacks)) {
+        drop += 1;
+      }
+      var pactStacks = World.getCardStacks(state, 'blood_pact');
+      if (pactStacks > 0) {
+        drop = Math.ceil(drop * (1 + 0.5 * pactStacks));
+      }
+
+      spawnParticles(
+        state,
+        enemy.x,
+        enemy.y - enemy.height * 0.5,
+        enemy.boss ? '#ffd24a' : enemy.type === 'slime' ? '#6be86b' : enemy.type === 'bat' ? '#a569bd' : '#c7cfe8',
+        enemy.boss ? 26 : 10,
+        enemy.boss ? 90 : 65,
+        150
+      );
+      spawnCoins(state, enemy.x, enemy.y - 6, drop, enemy.boss ? 70 : 40, 0.2);
+
+      if (enemy.boss) {
+        state.bossDefeatedLastNight = true;
+        state.camera.shake = 5;
+        spawnVfx(state, 'gold_burst', enemy.x, enemy.y - enemy.height * 0.5, { scale: 1.6 });
+        addFloatingText(state, enemy.x, enemy.y - enemy.height - 12, 'BOSS SLAIN!', '#ffe66d');
+        awardGems(state, CONFIG.GACHA.BOSS_GEMS, enemy.x, enemy.y - enemy.height - 22);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function getBlockingWall(state, side) {
+    for (var i = 0; i < state.slots.length; i++) {
+      var slot = state.slots[i];
+      if (slot.type === 'wall' && slot.side === side && slot.built && slot.hp > 0) {
+        return slot;
+      }
+    }
+    return null;
+  }
+
+  function updateKing(state, input, dt) {
+    var king = state.king;
+    var hero = World.getHero(state);
+    var move = 0;
+    if (input.left) {
+      move -= 1;
+    }
+    if (input.right) {
+      move += 1;
+    }
+
+    if (move !== 0) {
+      king.facing = move;
+      king.animTime += dt * 7.5;
+    } else {
+      king.animTime = 0;
+    }
+
+    if (Math.abs(king.vx) > 0.5) {
+      king.vx *= Math.pow(0.001, dt);
+    } else {
+      king.vx = 0;
+    }
+
+    king.x += (move * hero.speed + king.vx) * dt;
+    var minX = CONFIG.WORLD_MIN_X + 24;
+    var maxX = CONFIG.WORLD_MAX_X - 24;
+    if (king.x < minX) {
+      king.x = minX;
+    } else if (king.x > maxX) {
+      king.x = maxX;
+    }
+
+    if (king.hitCooldown > 0) {
+      king.hitCooldown = Math.max(0, king.hitCooldown - dt);
+    }
+    if (king.hurtFlash > 0) {
+      king.hurtFlash = Math.max(0, king.hurtFlash - dt);
+    }
+
+    // Hero personal auto-weapon (Ranger bow, Pyro fire staff, Valkyrie spear)
+    if (hero.autoWeapon) {
+      var w = hero.autoWeapon;
+      if (king.bowTimer > 0) {
+        king.bowTimer = Math.max(0, king.bowTimer - dt);
+      }
+      if (king.bowTimer <= 0 && state.enemies.length > 0) {
+        var autoTarget = findNearestEnemy(state, king.x, w.range, 0, w.allowFlying);
+        if (autoTarget) {
+          king.bowTimer = w.interval;
+          var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
+          var oilStacks = World.getCardStacks(state, 'blazing_oil');
+          var starMult = getStarMult(state, hero);
+          var wDmg = Math.round(w.damage * keenMult * starMult);
+          fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0);
+        }
+      }
+    }
+
+    if (input.interact) {
+      handleSlotInteraction(state);
+    }
+  }
+
+  function updateHeroSkill(state, input, dt) {
+    if (state.rally.activeTimer > 0) {
+      state.rally.activeTimer = Math.max(0, state.rally.activeTimer - dt);
+    }
+    if (state.rally.cooldown > 0) {
+      state.rally.cooldown = Math.max(0, state.rally.cooldown - dt);
+    }
+
+    if (!input.rally || state.rally.cooldown > 0) {
+      return;
+    }
+
+    var hero = World.getHero(state);
+    var hornStacks = World.getCardStacks(state, 'war_horn');
+    var starMult = getStarMult(state, hero);
+    var powerMult = (1 + 0.25 * hornStacks) * starMult;
+    var cd = Math.max(6, hero.skillCooldown - 4 * hornStacks);
+    state.rally.cooldown = cd;
+
+    if (hero.id === 'squire') {
+      playSfx('skill_rally');
+      spawnParticles(state, state.king.x + state.king.facing * 8, CONFIG.GROUND_Y - 8, '#e6e2d3', 6, 40, 120);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, 'SHOVE!', '#e6e2d3');
+      var shDmg = Math.round(12 * powerMult);
+      var shSnap = state.enemies.slice();
+      for (var sq = 0; sq < shSnap.length; sq++) {
+        var se = shSnap[sq];
+        if (!se.flying && Math.abs(se.x - state.king.x) <= 32) {
+          se.x += (se.x >= state.king.x ? 1 : -1) * 18;
+          applyDamageToEnemy(state, se, shDmg, { ignoreResist: true });
+        }
+      }
+    } else if (hero.id === 'king') {
+      playSfx('skill_rally');
+      spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 14, { scale: 1.3 });
+      state.rally.activeTimer = Math.round(hero.skillDuration * powerMult * 10) / 10;
+      state.camera.shake = Math.max(state.camera.shake, 1.5);
+      spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 14, '#ffe66d', 12, 60, 120);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'ROYAL RALLY!', '#ffe66d');
+      for (var i = 0; i < state.slots.length; i++) {
+        var slot = state.slots[i];
+        if (slot.built && (slot.type === 'tower' || slot.type === 'catapult')) {
+          spawnParticles(state, slot.x, CONFIG.GROUND_Y - 30, '#ffe66d', 6, 40, 90);
+        }
+      }
+    } else if (hero.id === 'warden') {
+      playSfx('skill_aegis');
+      spawnVfx(state, 'frost_shatter', state.king.x, CONFIG.GROUND_Y - 10, { scale: 1.5 });
+      state.camera.shake = Math.max(state.camera.shake, 3.2);
+      spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 8, '#9db4ff', 18, 75, 130);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'AEGIS SLAM!', '#9db4ff');
+
+      var slamDmg = Math.round(35 * powerMult);
+      var stunDur = 1.8 * (1 + 0.25 * hornStacks);
+      var snap = state.enemies.slice();
+      for (var j = 0; j < snap.length; j++) {
+        var e = snap[j];
+        if (!e.flying && Math.abs(e.x - state.king.x) <= 55) {
+          var push = e.x >= state.king.x ? 1 : -1;
+          e.x += push * 38;
+          e.stunTimer = Math.max(e.stunTimer || 0, stunDur);
+          applyDamageToEnemy(state, e, slamDmg, { ignoreResist: true });
+        }
+      }
+
+      var nearestWall = null;
+      var bestDist = 90;
+      for (var wIdx = 0; wIdx < state.slots.length; wIdx++) {
+        var ws = state.slots[wIdx];
+        if (ws.type === 'wall' && ws.built && ws.hp < ws.maxHp) {
+          var dist = Math.abs(ws.x - state.king.x);
+          if (dist <= bestDist) {
+            bestDist = dist;
+            nearestWall = ws;
+          }
+        }
+      }
+      if (nearestWall) {
+        var heal = Math.round(40 * powerMult);
+        nearestWall.hp = Math.min(nearestWall.maxHp, nearestWall.hp + heal);
+        spawnParticles(state, nearestWall.x, CONFIG.GROUND_Y - 16, '#8ff073', 8, 40, 110);
+        addFloatingText(state, nearestWall.x, CONFIG.GROUND_Y - 36, '+' + heal + ' HP', '#8ff073');
+      }
+    } else if (hero.id === 'alchemist') {
+      playSfx('skill_smite');
+      var bx = state.king.x + state.king.facing * 56;
+      spawnVfx(state, 'wind_spiral', bx, CONFIG.GROUND_Y - 4, { scale: 1.3 });
+      state.camera.shake = Math.max(state.camera.shake, 2.4);
+      spawnParticles(state, bx, CONFIG.GROUND_Y - 10, '#43f07a', 14, 65, 130);
+      spawnParticles(state, bx, CONFIG.GROUND_Y - 12, '#ffe66d', 10, 50, 110);
+      addFloatingText(state, bx, CONFIG.GROUND_Y - 26, 'GOLD BOMB!', '#43f07a');
+      var bombDmg = Math.round(45 * powerMult);
+      var bSnap = state.enemies.slice();
+      for (var bi = 0; bi < bSnap.length; bi++) {
+        var be = bSnap[bi];
+        if (!be.flying && Math.abs(be.x - bx) <= 42) {
+          applyDamageToEnemy(state, be, bombDmg, { ignoreResist: true, burn: true });
+        }
+      }
+      spawnCoins(state, bx, CONFIG.GROUND_Y - 10, 2, 42, 0.25);
+    } else if (hero.id === 'ranger') {
+      playSfx('skill_smite');
+      state.camera.shake = Math.max(state.camera.shake, 2.0);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'ARROW RAIN!', '#ff9f43');
+      var rKeen = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
+      var arrowDmg = Math.round(18 * powerMult * rKeen);
+      var dir = state.king.facing;
+      for (var a = 0; a < 8; a++) {
+        var targetX = state.king.x + dir * (40 + a * 8.5);
+        state.arrows.push({
+          x: targetX - dir * 10,
+          y: 18 + (a % 3) * 8,
+          vx: dir * 24,
+          vy: 165,
+          gravity: 110,
+          damage: arrowDmg,
+          fireArrow: true,
+          burn: true,
+          life: 1.5
+        });
+      }
+    } else if (hero.id === 'pyromancer') {
+      playSfx('skill_smite');
+      var mx = state.king.x + state.king.facing * 72;
+      spawnVfx(state, 'flame_pillar', mx, CONFIG.GROUND_Y, { scale: 1.5 });
+      state.camera.shake = Math.max(state.camera.shake, 2.8);
+      addFloatingText(state, mx, CONFIG.GROUND_Y - 40, 'METEOR!', '#ff9f43');
+      state.boulders.push({
+        x: mx - state.king.facing * 18,
+        y: 12,
+        vx: state.king.facing * 40,
+        vy: 170,
+        gravity: 160,
+        damage: Math.round(75 * powerMult),
+        splashRadius: 52,
+        slow: false,
+        fire: true,
+        life: 1.6
+      });
+    } else if (hero.id === 'valkyrie') {
+      playSfx('skill_smite');
+      spawnVfx(state, 'arcane_pillar', state.king.x, CONFIG.GROUND_Y, { scale: 1.3 });
+      state.camera.shake = Math.max(state.camera.shake, 3.0);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'SMITE!', '#ffe66d');
+      var smiteDmg = Math.round(55 * powerMult);
+      var candidates = state.enemies.filter(function (en) {
+        return Math.abs(en.x - state.king.x) <= 170;
+      });
+      candidates.sort(function (a1, a2) {
+        return Math.abs(a1.x - state.king.x) - Math.abs(a2.x - state.king.x);
+      });
+      var strikes = Math.min(4, candidates.length);
+      for (var vi = 0; vi < strikes; vi++) {
+        var ve = candidates[vi];
+        ve.stunTimer = Math.max(ve.stunTimer || 0, 1.5);
+        spawnParticles(state, ve.x, ve.y - 10, '#ffe66d', 12, 65, 100);
+        spawnVfx(state, 'arcane_pillar', ve.x, ve.y, { scale: 1.1 });
+        spawnParticles(state, ve.x, ve.y - 24, '#80f5ff', 6, 30, 80);
+        applyDamageToEnemy(state, ve, smiteDmg, { ignoreResist: true });
+      }
+      if (state.keep.hp < state.keep.maxHp) {
+        var prevK = state.keep.hp;
+        state.keep.hp = Math.min(state.keep.maxHp, state.keep.hp + 15);
+        var kh = state.keep.hp - prevK;
+        if (kh > 0) {
+          addFloatingText(state, state.keep.x, CONFIG.GROUND_Y - 64, '+' + kh + ' KEEP HP', '#8ff073');
+        }
+      }
+    }
+  }
+
+  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn) {
+    var gravity = 240;
+    var targetX = target.x + target.dir * 3;
+    var targetY = target.y - target.height * 0.5;
+    var dx = targetX - startX;
+    var dy = targetY - startY;
+    var flightTime = Math.max(0.16, Math.abs(dx) / arrowSpeed);
+    var vx = dx / flightTime;
+    var vy = (dy - 0.5 * gravity * flightTime * flightTime) / flightTime;
+
+    state.arrows.push({
+      x: startX,
+      y: startY,
+      vx: vx,
+      vy: vy,
+      gravity: gravity,
+      damage: damage,
+      fireArrow: Boolean(fireArrow),
+      burn: Boolean(burn),
+      life: flightTime + 0.65
+    });
+    playSfx('arrow_shoot');
+  }
+
+  function fireBoulderAt(state, startX, startY, target, damage, splashRadius, speed, slow, fire) {
+    var gravity = 220;
+    var targetX = target.x + target.dir * 8;
+    var targetY = CONFIG.GROUND_Y - 4;
+    var dx = targetX - startX;
+    var dy = targetY - startY;
+    var flightTime = Math.max(0.35, Math.abs(dx) / speed);
+    var vx = dx / flightTime;
+    var vy = (dy - 0.5 * gravity * flightTime * flightTime) / flightTime;
+
+    state.boulders.push({
+      x: startX,
+      y: startY,
+      vx: vx,
+      vy: vy,
+      gravity: gravity,
+      damage: damage,
+      splashRadius: splashRadius,
+      slow: Boolean(slow),
+      fire: Boolean(fire),
+      life: flightTime + 0.8
+    });
+    playSfx('catapult_launch');
+  }
+
+  function findNearestEnemy(state, originX, maxRange, minRange, allowFlying) {
+    var target = null;
+    var bestDist = maxRange;
+    var minR = minRange || 0;
+    for (var j = 0; j < state.enemies.length; j++) {
+      var enemy = state.enemies[j];
+      if (!allowFlying && enemy.flying) {
+        continue;
+      }
+      var dist = Math.abs(enemy.x - originX);
+      if (dist >= minR && dist <= bestDist) {
+        bestDist = dist;
+        target = enemy;
+      }
+    }
+    return target;
+  }
+
+  function updateStructures(state, dt) {
+    var towerSpec = CONFIG.BUILDINGS.tower;
+    var catSpec = CONFIG.BUILDINGS.catapult;
+    var keepSpec = CONFIG.KEEP;
+    var hero = World.getHero(state);
+    var baseSpeedMult = state.rally.activeTimer > 0 ? CONFIG.RALLY.speedMultiplier : 1;
+    var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
+    var oilStacks = World.getCardStacks(state, 'blazing_oil');
+    var heavyMult = 1 + 0.25 * World.getCardStacks(state, 'heavy_boulders');
+    var twinVolley = World.getCardStacks(state, 'twin_volley') > 0;
+    var royalGuard = World.getCardStacks(state, 'royal_guard') > 0;
+    var regenStacks = World.getCardStacks(state, 'masonry_regen');
+
+    function speedMultAt(worldX) {
+      var m = baseSpeedMult;
+      if (hero.inspireRadius > 0 && Math.abs(state.king.x - worldX) <= hero.inspireRadius) {
+        m *= hero.inspireMult;
+      }
+      return m;
+    }
+
+    // Keep emergency auto-archer
+    if (state.keep.fireTimer > 0) {
+      state.keep.fireTimer -= dt * speedMultAt(state.keep.x);
+    }
+    var keepTarget = findNearestEnemy(state, state.keep.x, keepSpec.range, 0, true);
+    if (keepTarget && state.keep.fireTimer <= 0) {
+      state.keep.fireTimer = keepSpec.fireInterval;
+      var kDmg = Math.round(keepSpec.damage * keenMult);
+      fireArrowAt(state, state.keep.x, CONFIG.GROUND_Y - 44, keepTarget, kDmg, keepSpec.arrowSpeed, oilStacks > 0, oilStacks > 0);
+      if (royalGuard) {
+        fireArrowAt(state, state.keep.x + 6, CONFIG.GROUND_Y - 47, keepTarget, kDmg, keepSpec.arrowSpeed + 12, oilStacks > 0, oilStacks > 0);
+      }
+    }
+
+    for (var i = 0; i < state.slots.length; i++) {
+      var slot = state.slots[i];
+      if (slot.hitFlash > 0) {
+        slot.hitFlash = Math.max(0, slot.hitFlash - dt);
+      }
+      if (slot.repairCooldown > 0) {
+        slot.repairCooldown = Math.max(0, slot.repairCooldown - dt);
+      }
+
+      if (!slot.built || slot.level <= 0) {
+        continue;
+      }
+
+      if (slot.type === 'wall') {
+        slot.outOfCombatTimer += dt;
+        if (regenStacks > 0 && slot.outOfCombatTimer >= 4 && slot.hp < slot.maxHp) {
+          slot.hp = Math.min(slot.maxHp, slot.hp + 3 * regenStacks * dt);
+        }
+        continue;
+      }
+
+      if (slot.type === 'tower') {
+        var lvlSpec = towerSpec.levels[slot.level - 1];
+        if (slot.fireTimer > 0) {
+          slot.fireTimer -= dt * speedMultAt(slot.x);
+        }
+
+        var target = findNearestEnemy(state, slot.x, towerSpec.range, 0, true);
+        if (target && slot.fireTimer <= 0) {
+          slot.fireTimer = lvlSpec.fireInterval;
+          slot.shotCount += 1;
+          var isFire = lvlSpec.fireArrow || oilStacks > 0;
+          var hasBurn = lvlSpec.burn || oilStacks > 0;
+          var shotDmg = Math.round(lvlSpec.damage * keenMult);
+          var startY = CONFIG.GROUND_Y - (slot.level >= 4 ? 41 : slot.level >= 2 ? 38 : 34);
+
+          fireArrowAt(state, slot.x, startY, target, shotDmg, towerSpec.arrowSpeed, isFire, hasBurn);
+          if (lvlSpec.doubleShot) {
+            fireArrowAt(state, slot.x + 4, startY - 3, target, shotDmg, towerSpec.arrowSpeed + 10, isFire, hasBurn);
+          }
+          if (twinVolley && slot.shotCount % 3 === 0) {
+            fireArrowAt(state, slot.x - 4, startY - 2, target, shotDmg, towerSpec.arrowSpeed + 16, isFire, hasBurn);
+          }
+        }
+      } else if (slot.type === 'catapult') {
+        var cSpec = catSpec.levels[slot.level - 1];
+        if (slot.fireTimer > 0) {
+          slot.fireTimer -= dt * speedMultAt(slot.x);
+        }
+
+        var cTarget = findNearestEnemy(state, slot.x, catSpec.range, catSpec.minRange, false);
+        if (cTarget && slot.fireTimer <= 0) {
+          slot.fireTimer = cSpec.fireInterval;
+          fireBoulderAt(
+            state,
+            slot.x,
+            CONFIG.GROUND_Y - 18,
+            cTarget,
+            Math.round(cSpec.damage * heavyMult),
+            Math.round(cSpec.splashRadius * heavyMult),
+            catSpec.boulderSpeed,
+            cSpec.slow,
+            cSpec.fire || oilStacks > 0
+          );
+        }
+      }
+    }
+  }
+
+  function updateArrows(state, dt) {
+    for (var i = state.arrows.length - 1; i >= 0; i--) {
+      var arrow = state.arrows[i];
+      arrow.vy += arrow.gravity * dt;
+      arrow.x += arrow.vx * dt;
+      arrow.y += arrow.vy * dt;
+      arrow.life -= dt;
+
+      var hit = false;
+      for (var j = state.enemies.length - 1; j >= 0; j--) {
+        var enemy = state.enemies[j];
+        var hitX = Math.abs(arrow.x - enemy.x) <= enemy.radius + 3;
+        var hitY = arrow.y >= enemy.y - enemy.height - 4 && arrow.y <= enemy.y + 3;
+        if (hitX && hitY) {
+          hit = true;
+          var impactX = arrow.x;
+          spawnParticles(
+            state,
+            arrow.x,
+            arrow.y,
+            arrow.fireArrow ? '#ff9f43' : '#e8f5e9',
+            arrow.fireArrow ? 7 : 4,
+            45,
+            120
+          );
+
+          applyDamageToEnemy(state, enemy, arrow.damage, {
+            isArrow: true,
+            ignoreResist: arrow.fireArrow,
+            burn: arrow.burn
+          });
+
+          if (arrow.fireArrow) {
+            var splashCopy = state.enemies.slice();
+            for (var k = 0; k < splashCopy.length; k++) {
+              var other = splashCopy[k];
+              if (other === enemy || other.flying) {
+                continue;
+              }
+              if (Math.abs(other.x - impactX) <= 16) {
+                applyDamageToEnemy(state, other, 6, {
+                  isArrow: false,
+                  ignoreResist: true,
+                  burn: arrow.burn
+                });
+              }
+            }
+          }
+          break;
+        }
+      }
+
+      if (hit || arrow.y >= CONFIG.GROUND_Y + 1 || arrow.life <= 0) {
+        if (!hit && arrow.y >= CONFIG.GROUND_Y) {
+          spawnParticles(state, arrow.x, CONFIG.GROUND_Y, '#b8a07a', 2, 25, 120);
+        }
+        state.arrows.splice(i, 1);
+      }
+    }
+  }
+
+  function explodeBoulder(state, boulder) {
+    playSfx('boulder_impact');
+    spawnVfx(state, boulder.fire ? 'fire_burst' : (boulder.slow ? 'frost_shatter' : 'gold_burst'), boulder.x, CONFIG.GROUND_Y - 6, { scale: boulder.fire ? 1.4 : 1.1 });
+    spawnParticles(state, boulder.x, CONFIG.GROUND_Y - 4, boulder.fire ? '#ff9f43' : '#b2bec3', 14, 75, 160);
+    if (boulder.fire) {
+      spawnParticles(state, boulder.x, CONFIG.GROUND_Y - 6, '#ffe66d', 8, 55, 110);
+    }
+    state.camera.shake = Math.max(state.camera.shake, 2.4);
+
+    var snapshot = state.enemies.slice();
+    for (var i = 0; i < snapshot.length; i++) {
+      var enemy = snapshot[i];
+      if (enemy.flying) {
+        continue;
+      }
+      if (Math.abs(enemy.x - boulder.x) <= boulder.splashRadius + enemy.radius) {
+        applyDamageToEnemy(state, enemy, boulder.damage, {
+          isArrow: false,
+          ignoreResist: true,
+          slow: boulder.slow,
+          burn: boulder.fire
+        });
+      }
+    }
+  }
+
+  function updateBoulders(state, dt) {
+    for (var i = state.boulders.length - 1; i >= 0; i--) {
+      var b = state.boulders[i];
+      b.vy += b.gravity * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.life -= dt;
+
+      var impacted = false;
+      for (var j = 0; j < state.enemies.length; j++) {
+        var e = state.enemies[j];
+        if (e.flying) {
+          continue;
+        }
+        if (Math.abs(b.x - e.x) <= e.radius + 4 && b.y >= e.y - e.height - 2) {
+          impacted = true;
+          break;
+        }
+      }
+
+      if (impacted || b.y >= CONFIG.GROUND_Y || b.life <= 0) {
+        explodeBoulder(state, b);
+        state.boulders.splice(i, 1);
+      }
+    }
+  }
+
+  function damageWall(state, wall, amount, isBlast) {
+    var wallSpec = CONFIG.BUILDINGS.wall.levels[wall.level - 1];
+    var finalDmg = isBlast ? Math.round(amount * (1 - wallSpec.blastResist)) : amount;
+    wall.hp -= finalDmg;
+    wall.hitFlash = 0.14;
+    wall.outOfCombatTimer = 0;
+    state.camera.shake = Math.max(state.camera.shake, isBlast ? 3.5 : 1.8);
+    spawnParticles(state, wall.x, CONFIG.GROUND_Y - 12, isBlast ? '#ff9f43' : '#a87444', isBlast ? 14 : 5, 55, 150);
+
+    if (wall.hp <= 0) {
+      wall.hp = 0;
+      wall.maxHp = 0;
+      wall.level = 0;
+      wall.built = false;
+      wall.repairCooldown = 0;
+      playSfx('wall_breach');
+      spawnParticles(state, wall.x, CONFIG.GROUND_Y - 14, '#c48d56', 16, 70, 170);
+      addFloatingText(state, wall.x, CONFIG.GROUND_Y - 34, 'WALL BREACHED!', '#ff7675');
+    } else {
+      playSfx(isBlast ? 'enemy_fireball_hit' : 'wall_hit');
+    }
+    return wallSpec.thorns || 0;
+  }
+
+  function hitKingWithHazard(state, sourceX) {
+    if (state.king.hitCooldown > 0) {
+      return false;
+    }
+    if (state.coins > 0) {
+      var lost = Math.min(2, state.coins);
+      state.coins -= lost;
+      state.king.hitCooldown = CONFIG.KING.hitCooldown;
+      state.king.hurtFlash = 0.35;
+      var pushDir = state.king.x >= sourceX ? 1 : -1;
+      state.king.vx = pushDir * CONFIG.KING.knockback;
+      state.camera.shake = Math.max(state.camera.shake, 3);
+      playSfx('king_hit');
+      spawnCoins(state, state.king.x, CONFIG.GROUND_Y - 12, lost, 60, 0.85);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, '-' + lost + 'G', '#ff6b6b');
+      return false;
+    }
+    state.king.crownLost = true;
+    state.camera.shake = 5;
+    spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 12, '#ffd24a', 14, 75, 160);
+    triggerGameOver(state, 'CROWN LOST!');
+    return true;
+  }
+
+  function fireEnemyProjectile(state, enemy, wall) {
+    var startX = enemy.x;
+    var startY = enemy.y - enemy.height * 0.65;
+    var burst = enemy.burstCount || 1;
+    var isArcing = enemy.projType === 'fireball' || enemy.projType === 'wyvern_fire';
+
+    var baseTargetX = 0;
+    var baseTargetY = CONFIG.GROUND_Y - 18;
+    if (isArcing) {
+      if (Math.abs(state.king.x) <= 140 && Math.random() < 0.45) {
+        baseTargetX = state.king.x;
+        baseTargetY = CONFIG.GROUND_Y - 8;
+      } else {
+        baseTargetX = state.keep.x;
+        baseTargetY = CONFIG.GROUND_Y - 16;
+      }
+    } else if (wall && !enemy.ignoreWall) {
+      baseTargetX = wall.x;
+      baseTargetY = CONFIG.GROUND_Y - 14;
+    } else {
+      baseTargetX = state.keep.x;
+      baseTargetY = CONFIG.GROUND_Y - 16;
+    }
+
+    var gravity = isArcing ? 190 : 35;
+
+    if (enemy.projType === 'void_orb') {
+      playSfx('enemy_void_orb');
+    } else if (isArcing) {
+      playSfx('enemy_magic_cast');
+    } else {
+      playSfx('arrow_shoot', 0.75);
+    }
+
+    for (var b = 0; b < burst; b++) {
+      var spread = burst > 1 ? (b - (burst - 1) / 2) * 14 : 0;
+      var tx = baseTargetX + spread;
+      var ty = baseTargetY - (burst > 1 ? b * 3 : 0);
+      var dx = tx - startX;
+      var dy = ty - startY;
+      var t = Math.max(0.28, Math.abs(dx) / enemy.projSpeed);
+      var vx = dx / t;
+      var vy = (dy - 0.5 * gravity * t * t) / t;
+
+      state.enemyProjectiles.push({
+        type: enemy.projType || 'dark_arrow',
+        side: enemy.side,
+        x: startX,
+        y: startY,
+        vx: vx,
+        vy: vy,
+        gravity: gravity,
+        damage: enemy.damage,
+        ignoreWall: Boolean(enemy.ignoreWall),
+        targetX: isArcing ? tx : null,
+        life: t + 0.9
+      });
+    }
+  }
+
+  function updateEnemyProjectiles(state, dt) {
+    var hero = World.getHero(state);
+    var wallHalfW = CONFIG.BUILDINGS.wall.width * 0.5;
+    var keepHalfW = CONFIG.KEEP.width * 0.5;
+
+    for (var i = state.enemyProjectiles.length - 1; i >= 0; i--) {
+      var p = state.enemyProjectiles[i];
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+
+      var removed = false;
+
+      // Check hero collision / Warden shield block
+      if (Math.abs(p.x - state.king.x) <= 7 && p.y >= CONFIG.GROUND_Y - 17 && p.y <= CONFIG.GROUND_Y + 2) {
+        var facingProj = Math.sign(p.vx) === -state.king.facing || Math.abs(p.vx) < 25;
+        if (hero.shieldBlock && facingProj) {
+          playSfx('shield_block');
+          spawnParticles(state, state.king.x + state.king.facing * 6, p.y, '#dfe6f2', 7, 45, 110);
+          addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, 'BLOCKED!', '#9db4ff');
+          removed = true;
+        } else {
+          var died = hitKingWithHazard(state, p.x);
+          removed = true;
+          if (died) {
+            return;
+          }
+        }
+      }
+
+      // Check blocking wall collision
+      if (!removed && !p.ignoreWall) {
+        var wall = getBlockingWall(state, p.side);
+        if (wall && Math.abs(p.x - wall.x) <= wallHalfW + 3 && p.y >= CONFIG.GROUND_Y - 34 && p.y <= CONFIG.GROUND_Y + 2) {
+          damageWall(state, wall, p.damage, p.type === 'fireball' || p.type === 'wyvern_fire');
+          removed = true;
+        }
+      }
+
+      // Check Keep collision
+      if (!removed && Math.abs(p.x - state.keep.x) <= keepHalfW + 2 && p.y >= CONFIG.GROUND_Y - 40 && p.y <= CONFIG.GROUND_Y + 2) {
+        state.keep.hp = Math.max(0, state.keep.hp - p.damage);
+        state.keep.hitFlash = 0.16;
+        state.camera.shake = Math.max(state.camera.shake, 2.2);
+        playSfx(p.type === 'fireball' || p.type === 'wyvern_fire' || p.type === 'void_orb' ? 'enemy_fireball_hit' : 'wall_hit');
+        if (p.type === 'void_orb') {
+          spawnVfx(state, 'arcane_ring', p.x, p.y, { scale: 1.0 });
+        } else if (p.type === 'fireball' || p.type === 'wyvern_fire') {
+          spawnVfx(state, 'fire_burst', p.x, p.y, { scale: 1.0 });
+        }
+        spawnParticles(state, p.x, p.y, p.type === 'void_orb' ? '#b06ef3' : '#ff9f43', 6, 40, 120);
+        removed = true;
+        if (state.keep.hp <= 0) {
+          triggerGameOver(state, 'KEEP DESTROYED!');
+          return;
+        }
+      }
+
+      if (!removed && (p.y >= CONFIG.GROUND_Y || p.life <= 0)) {
+        if (p.type === 'fireball' || p.type === 'wyvern_fire' || p.type === 'void_orb') {
+          playSfx('enemy_fireball_hit', 0.7);
+        }
+        spawnParticles(state, p.x, CONFIG.GROUND_Y - 2, p.type === 'void_orb' ? '#b06ef3' : '#ff9f43', 4, 30, 100);
+        removed = true;
+      }
+
+      if (removed) {
+        state.enemyProjectiles.splice(i, 1);
+      }
+    }
+  }
+
+  function updateEnemies(state, dt) {
+    var wallHalfW = CONFIG.BUILDINGS.wall.width * 0.5;
+    var keepHalfW = CONFIG.KEEP.width * 0.5;
+    var burnDmg = 2 * Math.max(1, World.getCardStacks(state, 'blazing_oil'));
+
+    for (var i = state.enemies.length - 1; i >= 0; i--) {
+      var enemy = state.enemies[i];
+      if (!enemy) {
+        continue;
+      }
+
+      if (enemy.slowTimer > 0) {
+        enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+      }
+      if (enemy.burnTimer > 0) {
+        enemy.burnTimer = Math.max(0, enemy.burnTimer - dt);
+        enemy.burnTick += dt;
+        if (enemy.burnTick >= 1.0) {
+          enemy.burnTick = 0;
+          spawnParticles(state, enemy.x, enemy.y - enemy.height * 0.6, '#ff9f43', 3, 25, 60);
+          var burnedDead = applyDamageToEnemy(state, enemy, burnDmg, { ignoreResist: true });
+          if (burnedDead) {
+            continue;
+          }
+        }
+      }
+
+      if (enemy.hitFlash > 0) {
+        enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+      }
+
+      if (enemy.stunTimer > 0) {
+        enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+        continue;
+      }
+
+      var slowFactor = enemy.slowTimer > 0 ? 0.68 : 1;
+      enemy.animTime += dt * (enemy.sapper ? 10 : enemy.type === 'bat' ? 9 : enemy.boss ? 4 : 6) * slowFactor;
+
+      // Ground enemies threaten the King
+      if (
+        !enemy.flying &&
+        state.king.hitCooldown <= 0 &&
+        Math.abs(enemy.x - state.king.x) <= enemy.radius + 5
+      ) {
+        if (hitKingWithHazard(state, enemy.x)) {
+          return;
+        }
+      }
+
+      // Flying enemies ignore walls and head straight to Keep
+      var wall = (enemy.flying || enemy.ignoreWall) ? null : getBlockingWall(state, enemy.side);
+      var baseStopX = enemy.side === 'left' ? -keepHalfW - enemy.radius : keepHalfW + enemy.radius;
+      var attackingWall = false;
+
+      if (wall) {
+        var wallStopX = enemy.side === 'left'
+          ? wall.x - wallHalfW - enemy.radius
+          : wall.x + wallHalfW + enemy.radius;
+        if (
+          (enemy.side === 'left' && enemy.x <= wallStopX + (enemy.ranged ? enemy.attackRange + 4 : 2)) ||
+          (enemy.side === 'right' && enemy.x >= wallStopX - (enemy.ranged ? enemy.attackRange + 4 : 2))
+        ) {
+          baseStopX = wallStopX;
+          attackingWall = true;
+        }
+      }
+
+      var targetStopX = baseStopX;
+      if (enemy.ranged) {
+        targetStopX = enemy.side === 'left'
+          ? baseStopX - enemy.attackRange
+          : baseStopX + enemy.attackRange;
+      }
+
+      var reachedTarget =
+        (enemy.dir > 0 && enemy.x >= targetStopX) ||
+        (enemy.dir < 0 && enemy.x <= targetStopX);
+
+      if (!reachedTarget) {
+        enemy.x += enemy.dir * enemy.speed * slowFactor * dt;
+      } else {
+        if (!enemy.ranged) {
+          enemy.x = targetStopX;
+        }
+
+        if (enemy.sapper) {
+          playSfx('sapper_explode');
+          spawnVfx(state, 'fire_burst', enemy.x, CONFIG.GROUND_Y - 10, { scale: 1.5 });
+          if (attackingWall && wall) {
+            damageWall(state, wall, enemy.damage, true);
+          } else {
+            state.keep.hp = Math.max(0, state.keep.hp - enemy.damage);
+            state.keep.hitFlash = 0.2;
+            state.camera.shake = Math.max(state.camera.shake, 4);
+            spawnParticles(state, state.keep.x, CONFIG.GROUND_Y - 18, '#ff9f43', 16, 75, 140);
+            if (state.keep.hp <= 0) {
+              triggerGameOver(state, 'KEEP DESTROYED!');
+              return;
+            }
+          }
+          var sIdx = state.enemies.indexOf(enemy);
+          if (sIdx !== -1) {
+            state.enemies.splice(sIdx, 1);
+          }
+          continue;
+        }
+
+        enemy.attackTimer -= dt;
+        if (enemy.attackTimer <= 0) {
+          enemy.attackTimer = enemy.attackInterval;
+          if (enemy.ranged) {
+            fireEnemyProjectile(state, enemy, getBlockingWall(state, enemy.side));
+          } else if (attackingWall && wall) {
+            var thornsDmg = damageWall(state, wall, enemy.damage, false);
+            if (thornsDmg > 0) {
+              applyDamageToEnemy(state, enemy, thornsDmg, { ignoreResist: true });
+            }
+          } else {
+            state.keep.hp = Math.max(0, state.keep.hp - enemy.damage);
+            state.keep.hitFlash = 0.16;
+            state.camera.shake = Math.max(state.camera.shake, enemy.boss ? 3.5 : 2.5);
+            playSfx('wall_hit');
+            spawnParticles(state, state.keep.x, CONFIG.GROUND_Y - 16, '#c4c7d4', 6, 45, 150);
+            if (state.keep.hp <= 0) {
+              triggerGameOver(state, 'KEEP DESTROYED!');
+              return;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function updateCoins(state, dt) {
+    var gravity = 280;
+    for (var i = state.droppedCoins.length - 1; i >= 0; i--) {
+      var c = state.droppedCoins[i];
+      c.anim += dt * 7;
+      c.life -= dt;
+      if (c.pickupDelay > 0) {
+        c.pickupDelay -= dt;
+      }
+
+      c.vy += gravity * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+
+      if (c.y >= CONFIG.GROUND_Y - 3) {
+        c.y = CONFIG.GROUND_Y - 3;
+        if (Math.abs(c.vy) > 26) {
+          c.vy = -c.vy * 0.42;
+          c.vx *= 0.68;
+        } else {
+          c.vy = 0;
+          c.vx *= 0.8;
+        }
+      }
+
+      if (c.x < CONFIG.WORLD_MIN_X + 16) {
+        c.x = CONFIG.WORLD_MIN_X + 16;
+        c.vx = Math.abs(c.vx);
+      } else if (c.x > CONFIG.WORLD_MAX_X - 16) {
+        c.x = CONFIG.WORLD_MAX_X - 16;
+        c.vx = -Math.abs(c.vx);
+      }
+
+      if (c.pickupDelay <= 0) {
+        var dx = state.king.x - c.x;
+        var absDx = Math.abs(dx);
+        if (absDx <= CONFIG.KING.pickupRadius + 10) {
+          c.x += Math.sign(dx) * 90 * dt;
+        }
+        if (absDx <= CONFIG.KING.pickupRadius * 0.7 && Math.abs(c.y - (CONFIG.GROUND_Y - 6)) <= 16) {
+          state.coins += 1;
+          state.score += 5;
+          playSfx('coin_collect');
+          spawnParticles(state, c.x, c.y, '#ffe66d', 4, 30, 80);
+          state.droppedCoins.splice(i, 1);
+          continue;
+        }
+      }
+
+      if (c.life <= 0) {
+        state.droppedCoins.splice(i, 1);
+      }
+    }
+  }
+
+  function updateParticlesAndTexts(state, dt) {
+    for (var i = state.particles.length - 1; i >= 0; i--) {
+      var p = state.particles[i];
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y > CONFIG.GROUND_Y) {
+        p.y = CONFIG.GROUND_Y;
+        p.vy *= -0.3;
+        p.vx *= 0.6;
+      }
+      p.life -= dt;
+      if (p.life <= 0) {
+        state.particles.splice(i, 1);
+      }
+    }
+
+    for (var j = state.floatingTexts.length - 1; j >= 0; j--) {
+      var ft = state.floatingTexts[j];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) {
+        state.floatingTexts.splice(j, 1);
+      }
+    }
+  }
+
+  function updateCamera(state, dt) {
+    var targetCamX = state.king.x - CONFIG.WIDTH / 2;
+    var minCamX = CONFIG.WORLD_MIN_X;
+    var maxCamX = CONFIG.WORLD_MAX_X - CONFIG.WIDTH;
+    if (targetCamX < minCamX) {
+      targetCamX = minCamX;
+    } else if (targetCamX > maxCamX) {
+      targetCamX = maxCamX;
+    }
+
+    var lerp = 1 - Math.exp(-8 * dt);
+    state.camera.x += (targetCamX - state.camera.x) * lerp;
+    if (state.camera.shake > 0) {
+      state.camera.shake = Math.max(0, state.camera.shake - 12 * dt);
+    }
+  }
+
+  function handleTitleInput(state, input) {
+    var diffOrder = CONFIG.DIFFICULTY_ORDER;
+    var heroOrder = CONFIG.HERO_ORDER;
+    var curHeroIdx = heroOrder.indexOf(state.heroId);
+    if (curHeroIdx === -1) {
+      curHeroIdx = 0;
+    }
+
+    if (input.leftStep) {
+      state.heroId = heroOrder[(curHeroIdx + heroOrder.length - 1) % heroOrder.length];
+      state.gacha.message = '';
+      playSfx('ui_click');
+    } else if (input.rightStep) {
+      state.heroId = heroOrder[(curHeroIdx + 1) % heroOrder.length];
+      state.gacha.message = '';
+      playSfx('ui_click');
+    } else if (input.pick >= 1 && input.pick <= 3) {
+      state.difficultyId = diffOrder[input.pick - 1];
+      playSfx('ui_click');
+    }
+
+    if (input.gacha) {
+      state.phase = 'gacha';
+      state.gacha.message = '';
+      playSfx('ui_confirm');
+      return;
+    }
+
+    if (input.click) {
+      var cx = input.click.x;
+      var cy = input.click.y;
+      // Hero carousel arrows (y: 69..93, x: 68..88 & 232..252)
+      if (cy >= 67 && cy <= 95) {
+        if (cx >= 66 && cx <= 90) {
+          state.heroId = heroOrder[(curHeroIdx + heroOrder.length - 1) % heroOrder.length];
+          state.gacha.message = '';
+          playSfx('ui_click');
+          return;
+        }
+        if (cx >= 230 && cx <= 254) {
+          state.heroId = heroOrder[(curHeroIdx + 1) % heroOrder.length];
+          state.gacha.message = '';
+          playSfx('ui_click');
+          return;
+        }
+      }
+      // Difficulty pills row (y: 102..116)
+      if (cy >= 100 && cy <= 118) {
+        if (cx >= 52 && cx <= 120) {
+          state.difficultyId = 'normal';
+          playSfx('ui_click');
+          return;
+        }
+        if (cx >= 126 && cx <= 194) {
+          state.difficultyId = 'hard';
+          playSfx('ui_click');
+          return;
+        }
+        if (cx >= 200 && cx <= 268) {
+          state.difficultyId = 'nightmare';
+          playSfx('ui_click');
+          return;
+        }
+      }
+      // Action buttons row (y: 129..147)
+      if (cy >= 127 && cy <= 149) {
+        if (cx >= 164 && cx <= 256) {
+          state.phase = 'gacha';
+          state.gacha.message = '';
+          playSfx('ui_confirm');
+          return;
+        }
+        if (cx >= 64 && cx <= 156) {
+          if (World.isHeroUnlocked(state, state.heroId)) {
+            if (!World.isStageUnlocked(state, state.stageId)) {
+              state.stageId = state.unlockedStage || 1;
+            }
+            state.phase = 'stage_select';
+            state.gacha.message = '';
+            playSfx('ui_confirm');
+          } else {
+            state.gacha.message = 'LOCKED! SUMMON IN GACHA';
+            playSfx('ui_error');
+          }
+          return;
+        }
+      }
+      return;
+    }
+
+    if (input.confirm || input.interact) {
+      if (World.isHeroUnlocked(state, state.heroId)) {
+        if (!World.isStageUnlocked(state, state.stageId)) {
+          state.stageId = state.unlockedStage || 1;
+        }
+        state.phase = 'stage_select';
+        state.gacha.message = '';
+        playSfx('ui_confirm');
+      } else {
+        state.gacha.message = 'LOCKED! SUMMON IN GACHA';
+        playSfx('ui_error');
+      }
+    }
+  }
+
+  function handleStageSelectInput(state, input) {
+    var maxStages = CONFIG.STAGES.length;
+    if (input.leftStep) {
+      state.stageId = state.stageId <= 1 ? maxStages : state.stageId - 1;
+      state.gacha.message = '';
+      playSfx('ui_click');
+    } else if (input.rightStep) {
+      state.stageId = state.stageId >= maxStages ? 1 : state.stageId + 1;
+      state.gacha.message = '';
+      playSfx('ui_click');
+    } else if (input.pick >= 1 && input.pick <= maxStages) {
+      state.stageId = input.pick;
+      state.gacha.message = '';
+      playSfx('ui_click');
+    }
+
+    if (input.gacha) {
+      state.phase = 'gacha';
+      state.gacha.message = '';
+      playSfx('ui_confirm');
+      return;
+    }
+    if (input.pause) {
+      state.phase = 'title';
+      state.gacha.message = '';
+      playSfx('ui_click');
+      return;
+    }
+
+    if (input.click) {
+      var cx = input.click.x;
+      var cy = input.click.y;
+      // 5 stage nodes: y 40..78, x: 24 + i * 56, w: 48
+      if (cy >= 38 && cy <= 80) {
+        for (var i = 0; i < maxStages; i++) {
+          var nx = 24 + i * 56;
+          if (cx >= nx && cx <= nx + 48) {
+            state.stageId = i + 1;
+            state.gacha.message = '';
+            playSfx('ui_click');
+            return;
+          }
+        }
+      }
+      // Buttons row: y 138..154
+      if (cy >= 136 && cy <= 156) {
+        if (cx >= 42 && cx <= 166) {
+          if (World.isStageUnlocked(state, state.stageId)) {
+            playSfx('ui_confirm');
+            startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+          } else {
+            state.gacha.message = 'CLEAR STAGE ' + (state.stageId - 1) + ' FIRST!';
+            playSfx('ui_error');
+          }
+          return;
+        }
+        if (cx >= 176 && cx <= 278) {
+          state.phase = 'title';
+          state.gacha.message = '';
+          playSfx('ui_click');
+          return;
+        }
+      }
+      return;
+    }
+
+    if (input.confirm || input.interact) {
+      if (World.isStageUnlocked(state, state.stageId)) {
+        playSfx('ui_confirm');
+        startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+      } else {
+        state.gacha.message = 'CLEAR STAGE ' + (state.stageId - 1) + ' FIRST!';
+        playSfx('ui_error');
+      }
+    }
+  }
+
+  function triggerGachaPull(state) {
+    if (state.gacha.animTimer > 0) {
+      return;
+    }
+    if (state.gems < CONFIG.GACHA.PULL_COST) {
+      state.gacha.message = 'NEED ' + CONFIG.GACHA.PULL_COST + ' GEMS - PLAY TO EARN!';
+      playSfx('ui_error');
+      return;
+    }
+    state.gacha.message = '';
+    state.gacha.pendingResult = World.rollGachaHero(state);
+    state.gacha.animTimer = 0.85;
+    playSfx('gacha_roll');
+    spawnVfx(state, 'arcane_ring', 160, 81, { screen: true, scale: 1.5 });
+  }
+
+  function handleGachaInput(state, input, dt) {
+    if (state.gacha.animTimer > 0) {
+      state.gacha.animTimer = Math.max(0, state.gacha.animTimer - dt);
+      if (state.gacha.animTimer <= 0 && state.gacha.pendingResult) {
+        state.gacha.lastResult = state.gacha.pendingResult;
+        state.gacha.pendingResult = null;
+        playSfx('gacha_reveal');
+        spawnVfx(state, state.gacha.lastResult.hero.rarity === 'rare' ? 'frost_shatter' : 'gold_burst', 76, 81, { screen: true, scale: 1.4 });
+        if (state.gacha.lastResult.isNew) {
+          state.heroId = state.gacha.lastResult.hero.id;
+          persistMeta(state);
+        }
+      }
+      return;
+    }
+
+    if (input.gacha || input.pause) {
+      state.phase = 'title';
+      state.gacha.message = '';
+      playSfx('ui_click');
+      return;
+    }
+
+    if (input.click) {
+      var cx = input.click.x;
+      var cy = input.click.y;
+      if (cy >= 132 && cy <= 148) {
+        if (cx >= 42 && cx <= 166) {
+          triggerGachaPull(state);
+          return;
+        }
+        if (cx >= 176 && cx <= 278) {
+          state.phase = 'title';
+          state.gacha.message = '';
+          playSfx('ui_click');
+          return;
+        }
+      }
+      return;
+    }
+
+    if (input.confirm) {
+      triggerGachaPull(state);
+    } else if (input.interact) {
+      state.phase = 'title';
+      state.gacha.message = '';
+      playSfx('ui_click');
+    }
+  }
+
+  function handleCardSelectInput(state, input) {
+    var count = state.cardChoices.length;
+    if (count === 0) {
+      startDayPhase(state);
+      return;
+    }
+
+    if (input.leftStep) {
+      state.selectedCardIndex = (state.selectedCardIndex + count - 1) % count;
+      playSfx('ui_click');
+    } else if (input.rightStep) {
+      state.selectedCardIndex = (state.selectedCardIndex + 1) % count;
+      playSfx('ui_click');
+    } else if (input.pick >= 1 && input.pick <= count) {
+      applyCard(state, state.cardChoices[input.pick - 1]);
+      return;
+    }
+
+    if (input.click) {
+      var cx = input.click.x;
+      var cy = input.click.y;
+      // Cards rendered at y: 26..144, x: [18..106], [116..204], [214..302]
+      if (cy >= 24 && cy <= 148) {
+        var starts = [18, 116, 214];
+        for (var i = 0; i < count; i++) {
+          if (cx >= starts[i] && cx <= starts[i] + 88) {
+            applyCard(state, state.cardChoices[i]);
+            return;
+          }
+        }
+      }
+    }
+
+    if (input.confirm || input.interact) {
+      applyCard(state, state.cardChoices[state.selectedCardIndex]);
+    }
+  }
+
+  function update(state, input, rawDt) {
+    var dt = Math.min(rawDt, 0.05);
+    state.time += dt;
+    if (Bitcrown.Vfx) {
+      Bitcrown.Vfx.update(state, dt);
+    }
+
+    if (state.phase === 'title') {
+      handleTitleInput(state, input);
+      return;
+    }
+
+    if (state.phase === 'stage_select') {
+      handleStageSelectInput(state, input);
+      return;
+    }
+
+    if (state.phase === 'gacha') {
+      handleGachaInput(state, input, dt);
+      return;
+    }
+
+    if (state.phase === 'card_select') {
+      handleCardSelectInput(state, input);
+      return;
+    }
+
+    if (state.phase === 'gameover') {
+      updateParticlesAndTexts(state, dt);
+      if (input.gacha) {
+        state.phase = 'gacha';
+        state.gacha.message = '';
+      } else if (input.pause) {
+        state.phase = 'stage_select';
+        state.gacha.message = '';
+      } else if (input.click) {
+        var gx = input.click.x;
+        var gy = input.click.y;
+        // 3 buttons at y: 118..136
+        if (gy >= 116 && gy <= 138) {
+          if (gx >= 46 && gx <= 120) {
+            playSfx('ui_confirm');
+            startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+          } else if (gx >= 126 && gx <= 196) {
+            playSfx('ui_click');
+            state.phase = 'stage_select';
+            state.gacha.message = '';
+          } else if (gx >= 202 && gx <= 274) {
+            playSfx('ui_click');
+            state.phase = 'gacha';
+            state.gacha.message = '';
+          }
+        }
+      } else if (input.restart || input.confirm || input.interact) {
+        startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+      }
+      return;
+    }
+
+    if (state.phase === 'victory') {
+      updateParticlesAndTexts(state, dt);
+      var vStage = World.getStage(state);
+      var hasNext = vStage.id < CONFIG.STAGES.length;
+      if (input.gacha) {
+        state.phase = 'gacha';
+        state.gacha.message = '';
+      } else if (input.restart) {
+        state.phase = 'stage_select';
+        state.gacha.message = '';
+      } else if (input.skipDay) {
+        continueEndless(state);
+      } else if (input.click) {
+        var vx = input.click.x;
+        var vy = input.click.y;
+        if (vy >= 116 && vy <= 138) {
+          if (vx >= 46 && vx <= 156) {
+            playSfx('ui_confirm');
+            if (hasNext) {
+              startNewGame(state, state.difficultyId, state.heroId, vStage.id + 1);
+            } else {
+              continueEndless(state);
+            }
+          } else if (vx >= 164 && vx <= 274) {
+            playSfx('ui_click');
+            if (hasNext) {
+              continueEndless(state);
+            } else {
+              state.phase = 'stage_select';
+              state.gacha.message = '';
+            }
+          }
+        } else if (vy >= 139 && vy <= 156 && vx >= 114 && vx <= 206) {
+          playSfx('ui_click');
+          state.phase = 'gacha';
+          state.gacha.message = '';
+        }
+      } else if (input.confirm || input.interact) {
+        if (hasNext) {
+          startNewGame(state, state.difficultyId, state.heroId, vStage.id + 1);
+        } else {
+          continueEndless(state);
+        }
+      }
+      return;
+    }
+
+    if (input.restart) {
+      startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+      return;
+    }
+
+    if (input.pause) {
+      state.paused = !state.paused;
+      playSfx('ui_click');
+      return;
+    }
+
+    if (state.paused) {
+      if (input.click) {
+        var px = input.click.x;
+        var py = input.click.y;
+        // 4 stacked stone buttons: x 92..228
+        if (px >= 92 && px <= 228) {
+          if (py >= 56 && py <= 71) {
+            state.paused = false;
+            playSfx('ui_click');
+            return;
+          }
+          if (py >= 74 && py <= 89) {
+            playSfx('ui_confirm');
+            startNewGame(state, state.difficultyId, state.heroId, state.stageId);
+            return;
+          }
+          if (py >= 92 && py <= 107) {
+            state.paused = false;
+            state.phase = 'stage_select';
+            state.gacha.message = '';
+            playSfx('ui_click');
+            return;
+          }
+          if (py >= 110 && py <= 125) {
+            state.paused = false;
+            state.phase = 'title';
+            state.gacha.message = '';
+            playSfx('ui_click');
+            return;
+          }
+        }
+        // Audio mute button (x 92..112, y 131..149)
+        if (px >= 90 && px <= 145 && py >= 130 && py <= 150) {
+          if (Bitcrown.Audio) {
+            Bitcrown.Audio.toggleMute();
+          }
+          return;
+        }
+      }
+      return;
+    }
+
+    // HUD top-right Pause button click (x 300..316, y 3..18)
+    if (input.click && input.click.x >= 298 && input.click.x <= 318 && input.click.y >= 1 && input.click.y <= 20) {
+      state.paused = true;
+      playSfx('ui_click');
+      return;
+    }
+
+    if (state.announcement.timer > 0) {
+      state.announcement.timer = Math.max(0, state.announcement.timer - dt);
+    }
+    if (state.keep.hitFlash > 0) {
+      state.keep.hitFlash = Math.max(0, state.keep.hitFlash - dt);
+    }
+
+    updateKing(state, input, dt);
+    updateHeroSkill(state, input, dt);
+    updateStructures(state, dt);
+    updateArrows(state, dt);
+    updateBoulders(state, dt);
+    updateEnemyProjectiles(state, dt);
+    if (state.phase === 'gameover') {
+      return;
+    }
+    updateCoins(state, dt);
+    updateParticlesAndTexts(state, dt);
+    updateCamera(state, dt);
+
+    if (state.phase === 'day') {
+      if (input.skipDay) {
+        startDuskPhase(state);
+        return;
+      }
+      state.phaseTimer -= dt;
+      if (state.phaseTimer <= 0) {
+        startDuskPhase(state);
+      }
+    } else if (state.phase === 'dusk') {
+      state.phaseTimer -= dt;
+      if (state.phaseTimer <= 0) {
+        startNightPhase(state);
+      }
+    } else if (state.phase === 'night') {
+      if (state.waveQueue.length > 0) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          var nextSpawn = state.waveQueue.shift();
+          spawnEnemy(state, nextSpawn.type, nextSpawn.side, nextSpawn.elite);
+          state.spawnTimer = state.waveQueue.length > 0 ? state.waveQueue[0].delay : 0;
+        }
+      }
+
+      updateEnemies(state, dt);
+      if (state.phase === 'gameover') {
+        return;
+      }
+
+      if (state.waveQueue.length === 0 && state.enemies.length === 0) {
+        var curStage = World.getStage(state);
+        if (!state.endless && state.day >= curStage.days) {
+          triggerVictory(state);
+        } else {
+          startDawnPhase(state);
+        }
+      }
+    } else if (state.phase === 'dawn') {
+      state.phaseTimer -= dt;
+      if (state.phaseTimer <= 0) {
+        state.day += 1;
+        if (state.bossDefeatedLastNight) {
+          openCardSelect(state, true, 'BOSS REWARD! PICK A CARD');
+        } else if (state.day >= 3 && state.day % 2 === 1) {
+          openCardSelect(state, false, 'CHOOSE A ROYAL CARD');
+        } else {
+          startDayPhase(state);
+        }
+      }
+    }
+  }
+
+  return {
+    startNewGame: startNewGame,
+    continueEndless: continueEndless,
+    findActiveSlot: findActiveSlot,
+    update: update
+  };
+})();
