@@ -14,6 +14,8 @@
 
 [Features](#features) · [Quick Start](#quick-start) · [Controls](#controls) · [Encyclopedia](#royal-encyclopedia) · [Architecture](#architecture) · [GDD](GDD.md)
 
+🌐 **English** · [Bahasa Indonesia](README.id.md) · [Español](README.es.md) · [日本語](README.ja.md)
+
 </div>
 
 ---

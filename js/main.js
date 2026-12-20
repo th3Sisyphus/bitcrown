@@ -1,6 +1,7 @@
 (function () {
   var CONFIG = Bitcrown.CONFIG;
   var Audio = Bitcrown.Audio;
+  var I18n = Bitcrown.I18n;
   var World = Bitcrown.World;
   var Game = Bitcrown.Game;
   var Renderer = Bitcrown.Renderer;
@@ -137,6 +138,10 @@
       if (Audio) {
         Audio.toggleMute();
       }
+    } else if (code === 'KeyL') {
+      if (I18n) {
+        I18n.cycleLang();
+      }
     } else if (code === 'KeyR') {
       queuedActions.restart = true;
     }
@@ -205,6 +210,10 @@
     var ly = Math.round(((e.clientY - rect.top) / rect.height) * CONFIG.HEIGHT);
     if (Audio && lx >= 292 && lx <= CONFIG.WIDTH && ly >= 166 && ly <= CONFIG.HEIGHT) {
       Audio.toggleMute();
+      return;
+    }
+    if (I18n && lx >= 270 && lx <= 291 && ly >= 166 && ly <= CONFIG.HEIGHT) {
+      I18n.cycleLang();
       return;
     }
     queuedActions.click = { x: lx, y: ly };

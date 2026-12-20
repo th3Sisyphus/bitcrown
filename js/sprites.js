@@ -1232,13 +1232,21 @@ Bitcrown.Sprites = (function () {
     if (!text) {
       return 0;
     }
-    return (text.length * 5 - 1) * s;
+    var str = String(text);
+    if (Bitcrown.I18n && Bitcrown.I18n.t) {
+      str = Bitcrown.I18n.t(str);
+    }
+    return (str.length * 5 - 1) * s;
   }
 
   function drawText(ctx, text, x, y, color, align, scale, shadowColor) {
-    var str = String(text).toUpperCase();
+    var raw = String(text);
+    if (Bitcrown.I18n && Bitcrown.I18n.t) {
+      raw = Bitcrown.I18n.t(raw);
+    }
+    var str = raw.toUpperCase();
     var s = scale || 1;
-    var totalWidth = measureText(str, s);
+    var totalWidth = (str.length * 5 - 1) * s;
     var startX = Math.round(x);
 
     if (align === 'center') {

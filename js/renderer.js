@@ -1042,7 +1042,7 @@ Bitcrown.Renderer = (function () {
       var count = state.cards[id] || 1;
       var label = count > 1 ? card.shortCode + count : card.shortCode;
       var bw = Sprites.measureText(label, 1) + 4;
-      if (x + bw > CONFIG.WIDTH - 32) {
+      if (x + bw > CONFIG.WIDTH - 54) {
         break;
       }
       var tier = (CONFIG.CARD_TIERS && CONFIG.CARD_TIERS[card.rarity]) || null;
@@ -1948,6 +1948,18 @@ Bitcrown.Renderer = (function () {
   }
 
   function drawAudioBadge(ctx) {
+    if (Bitcrown.I18n) {
+      var lang = Bitcrown.I18n.getLang().toUpperCase();
+      var lx = CONFIG.WIDTH - 48;
+      var ly = CONFIG.HEIGHT - 11;
+      var lw = 20;
+      var lh = 9;
+      ctx.fillStyle = 'rgba(10, 12, 24, 0.88)';
+      ctx.fillRect(lx, ly, lw, lh);
+      ctx.fillStyle = '#64f4ff';
+      ctx.fillRect(lx, ly, lw, 1);
+      Sprites.drawText(ctx, lang, lx + lw / 2, ly + 2, '#e0ffff', 'center', 1);
+    }
     if (!Bitcrown.Audio) {
       return;
     }
