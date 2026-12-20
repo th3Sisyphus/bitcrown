@@ -31,6 +31,12 @@ Bitcrown.I18n = (function () {
       'NEW HERO UNLOCKED!': 'HERO BARU TERBUKA!',
       'G/ESC: BACK': 'G/ESC: KEMBALI',
       'RARE 78%  EPIC 16%  LEG 6%': 'RARE 78%  EPIC 16%  LEG 6%',
+      'R69% E21% L7% MYTH 3%': 'R69% E21% L7% MITO 3%',
+      'CAMPAIGN': 'KAMPANYE',
+      'CHAOS REALM': 'CHAOS REALM',
+      'CHAOS CLEARED!': 'CHAOS SELESAI!',
+      'CHAOS DRAFT 1/2': 'DRAFT CHAOS 1/2',
+      'CHAOS DRAFT 2/2 (EPIC/CURSED)': 'DRAFT 2/2 (EPIC/KUTUK)',
       'PITY GUARANTEES EPIC+ AT 5': 'PITY DIJAMIN EPIC+ DI 5',
 
       // Pause
@@ -107,6 +113,12 @@ Bitcrown.I18n = (function () {
       'NEW HERO UNLOCKED!': 'NUEVO HEROE!',
       'G/ESC: BACK': 'G/ESC: ATRAS',
       'RARE 78%  EPIC 16%  LEG 6%': 'RARO 78%  EPIC 16%  LEG 6%',
+      'R69% E21% L7% MYTH 3%': 'R69% E21% L7% MIT 3%',
+      'CAMPAIGN': 'CAMPANA',
+      'CHAOS REALM': 'REINO CAOS',
+      'CHAOS CLEARED!': 'CAOS SUPERADO!',
+      'CHAOS DRAFT 1/2': 'DRAFT CAOS 1/2',
+      'CHAOS DRAFT 2/2 (EPIC/CURSED)': 'DRAFT 2/2 (EPIC/MALD)',
       'PITY GUARANTEES EPIC+ AT 5': 'PITY EPIC+ ASEGURADO EN 5',
 
       // Pause

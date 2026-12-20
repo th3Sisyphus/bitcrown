@@ -574,6 +574,16 @@ Bitcrown.UI = (function () {
     drawChiseledButton(ctx, 300, 3, 16, 15, 'II', '#2b3048', '#8992b5', '#151824', '#ffffff');
 
     drawMiniRadar(ctx, state, camX);
+    if (state.mode === 'chaos' && state.chaosMutator) {
+      var mLabel = state.chaosMutator.label;
+      var mw = Sprites.measureText(mLabel, 1) + 8;
+      var mx = Math.round(187 - mw / 2);
+      ctx.fillStyle = 'rgba(10, 12, 24, 0.85)';
+      ctx.fillRect(mx, 28, mw, 9);
+      ctx.fillStyle = state.chaosMutator.color;
+      ctx.fillRect(mx, 28, mw, 1);
+      Sprites.drawText(ctx, mLabel, 187, 30, state.chaosMutator.color, 'center', 1);
+    }
     drawBossBar(ctx, state);
     helpers.drawActiveCards(ctx, state);
 
@@ -737,10 +747,34 @@ Bitcrown.UI = (function () {
       'rgba(14, 16, 30, 0.94)'
     );
 
-    drawSwallowtailBanner(ctx, cx, 15, 164, 16, '#1f2542', '#ffd24a', '#0c0912');
-    Sprites.drawText(ctx, 'KINGDOM STAGES', cx, 20, '#ffe66d', 'center', 1, '#090b14');
-    Sprites.drawText(ctx, hero.label, 24, 20, '#9db4ff', 'left', 1);
-    Sprites.drawText(ctx, diff.label, 296, 20, '#8ff073', 'right', 1);
+    var isChaos = state.mode === 'chaos';
+    // Mode toggle pills (hitboxes in game.js: y 10..30, x 18..96 & 100..186)
+    drawChiseledButton(
+      ctx,
+      18,
+      14,
+      78,
+      14,
+      'CAMPAIGN',
+      !isChaos ? '#256132' : '#1b1e30',
+      !isChaos ? '#8ff073' : '#4a5270',
+      !isChaos ? '#123318' : '#10121e',
+      !isChaos ? '#ffffff' : '#9da6c9'
+    );
+    drawChiseledButton(
+      ctx,
+      100,
+      14,
+      86,
+      14,
+      'CHAOS REALM',
+      isChaos ? '#5e1438' : '#1b1e30',
+      isChaos ? '#ff2e93' : '#4a5270',
+      isChaos ? '#2e081a' : '#10121e',
+      isChaos ? '#ffd6eb' : '#9da6c9'
+    );
+    Sprites.drawText(ctx, hero.label, 244, 19, '#9db4ff', 'right', 1);
+    Sprites.drawText(ctx, diff.label, 296, 19, '#8ff073', 'right', 1);
 
     // Dotted road connecting 5 biome stage shields
     ctx.fillStyle = '#5c4a36';
@@ -806,11 +840,13 @@ Bitcrown.UI = (function () {
     );
 
     Sprites.drawText(ctx, 'STAGE ' + sel.id + ': ' + sel.name, 34, 91, selUnlocked ? '#ffd24a' : '#9da6c9', 'left', 1);
-    Sprites.drawText(ctx, 'BOSS: ' + sel.bossLabel, 286, 91, '#ff8a8a', 'right', 1);
-    Sprites.drawText(ctx, sel.summary, cx, 102, '#e6e8f2', 'center', 1);
-    var rewardText = selCleared
-      ? 'CLEAR REWARD: +' + sel.clearGems + ' GEMS'
-      : 'REWARD: +' + sel.clearGems + ' (+' + sel.firstClearGems + ' 1ST)';
+    Sprites.drawText(ctx, isChaos ? 'CHAOS: 6D + BOSS' : ('BOSS: ' + sel.bossLabel), 286, 91, isChaos ? '#ff2e93' : '#ff8a8a', 'right', 1);
+    Sprites.drawText(ctx, isChaos ? '2 FREE DRAFTS + RANDOM MUTATOR!' : sel.summary, cx, 102, '#e6e8f2', 'center', 1);
+    var rewardText = isChaos
+      ? ('CHAOS REWARD: +' + CONFIG.CHAOS_CONFIG.clearGems + ' (+' + CONFIG.CHAOS_CONFIG.firstClearGems + ' 1ST)')
+      : (selCleared
+        ? 'CLEAR REWARD: +' + sel.clearGems + ' GEMS'
+        : 'REWARD: +' + sel.clearGems + ' (+' + sel.firstClearGems + ' 1ST)');
     Sprites.drawText(ctx, rewardText, cx, 112, '#64f4ff', 'center', 1);
     Sprites.drawText(ctx, state.gacha.message || '1-5 / A-D: SELECT   G: GACHA', cx, 121, state.gacha.message ? '#ff6b6b' : '#9da6c9', 'center', 1);
 
@@ -918,7 +954,7 @@ Bitcrown.UI = (function () {
     } else {
       Sprites.drawSprite(ctx, Sprites.ICON_GEM, Sprites.PALETTES.gem, cx - 3, boxY + 16, false, false);
       Sprites.drawText(ctx, 'COST: ' + gCfg.PULL_COST + ' GEMS', cx, boxY + 32, '#e0ffff', 'center', 1);
-      Sprites.drawText(ctx, 'RARE 78%  EPIC 16%  LEG 6%', cx, boxY + 46, '#c7cfe8', 'center', 1);
+      Sprites.drawText(ctx, 'R69% E21% L7% MYTH 3%', cx, boxY + 46, '#c7cfe8', 'center', 1);
       Sprites.drawText(ctx, 'PITY GUARANTEES EPIC+ AT 5', cx, boxY + 58, '#ffd24a', 'center', 1);
     }
 
@@ -942,8 +978,8 @@ Bitcrown.UI = (function () {
     );
     drawChiseledButton(ctx, 176, 132, 102, 16, 'G/ESC: BACK', '#2a304f', '#9db4ff', '#161a2e', '#e6e2d3');
 
-    // Bottom hero roster pips
-    var rx = 104;
+    // Bottom hero roster pips (centered for 9 heroes)
+    var rx = 88;
     for (var i = 0; i < CONFIG.HERO_ORDER.length; i++) {
       var hid = CONFIG.HERO_ORDER[i];
       var hObj = CONFIG.HEROES[hid];
@@ -1037,7 +1073,8 @@ Bitcrown.UI = (function () {
     );
 
     drawSwallowtailBanner(ctx, cx, 26, 206, 22, '#2b2412', '#ffd24a', '#140d0a');
-    drawOutlinedTitle(ctx, 'STAGE ' + vStage.id + ' CLEARED!', cx, 31, 2, '#ffe66d', '#d9781f', '#1a0e0a');
+    var vTitle = state.mode === 'chaos' ? 'CHAOS CLEARED!' : ('STAGE ' + vStage.id + ' CLEARED!');
+    drawOutlinedTitle(ctx, vTitle, cx, 31, 2, '#ffe66d', '#d9781f', '#1a0e0a');
 
     Sprites.drawText(ctx, vStage.name, cx, 55, '#8ff073', 'center', 1);
 

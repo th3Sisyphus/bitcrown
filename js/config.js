@@ -45,11 +45,12 @@ Bitcrown.CONFIG = {
       starter: '#c7cfe8',
       rare: '#70a1ff',
       epic: '#c56cf0',
-      legend: '#ffd24a'
+      legend: '#ffd24a',
+      mythical: '#ff2e93'
     }
   },
 
-  HERO_ORDER: ['squire', 'king', 'warden', 'alchemist', 'ranger', 'pyromancer', 'valkyrie'],
+  HERO_ORDER: ['squire', 'king', 'warden', 'alchemist', 'ranger', 'pyromancer', 'frostblade', 'valkyrie', 'solarius'],
   HEROES: {
     squire: {
       id: 'squire',
@@ -76,7 +77,7 @@ Bitcrown.CONFIG = {
       id: 'king',
       label: 'KING',
       rarity: 'rare',
-      weight: 26,
+      weight: 23,
       role: 'COMMANDER',
       skillName: 'RALLY',
       summary: '+2G | NEARBY +15% SPD',
@@ -97,7 +98,7 @@ Bitcrown.CONFIG = {
       id: 'warden',
       label: 'WARDEN',
       rarity: 'rare',
-      weight: 26,
+      weight: 23,
       role: 'PALADIN',
       skillName: 'AEGIS',
       summary: 'SHIELD BLOCK | -1G REPAIR',
@@ -118,7 +119,7 @@ Bitcrown.CONFIG = {
       id: 'alchemist',
       label: 'ALCHEMIST',
       rarity: 'rare',
-      weight: 26,
+      weight: 23,
       role: 'BREWER',
       skillName: 'BOMB',
       summary: '25% +1G DROP | +5 KEEP HEAL',
@@ -139,7 +140,7 @@ Bitcrown.CONFIG = {
       id: 'ranger',
       label: 'RANGER',
       rarity: 'epic',
-      weight: 8,
+      weight: 7,
       role: 'ARCHER',
       skillName: 'ARROWS',
       summary: 'AUTO-BOW | FAST | 130 KEEP',
@@ -160,7 +161,7 @@ Bitcrown.CONFIG = {
       id: 'pyromancer',
       label: 'PYRO',
       rarity: 'epic',
-      weight: 8,
+      weight: 7,
       role: 'MAGE',
       skillName: 'METEOR',
       summary: 'FIRE STAFF | BURN | 135 KEEP',
@@ -181,7 +182,7 @@ Bitcrown.CONFIG = {
       id: 'valkyrie',
       label: 'VALKYRIE',
       rarity: 'legend',
-      weight: 6,
+      weight: 7,
       role: 'CHAMPION',
       skillName: 'SMITE',
       summary: 'SHIELD + SPEAR | LIGHTNING',
@@ -196,6 +197,48 @@ Bitcrown.CONFIG = {
       dawnKeepHealBonus: 0,
       autoWeapon: { type: 'spear', damage: 18, interval: 0.9, range: 64, speed: 230, fire: true, burn: false, allowFlying: true },
       skillCooldown: 16,
+      skillDuration: 0
+    },
+    frostblade: {
+      id: 'frostblade',
+      label: 'FROSTBLADE',
+      rarity: 'epic',
+      weight: 7,
+      role: 'KNIGHT',
+      skillName: 'BLIZZARD',
+      summary: 'FROST SLASH | SLOW | AOE',
+      speed: 88,
+      startCoinsBonus: 0,
+      keepHpBonus: 0,
+      repairDiscount: 0,
+      shieldBlock: false,
+      inspireRadius: 0,
+      inspireMult: 1,
+      bonusDropChance: 0,
+      dawnKeepHealBonus: 0,
+      autoWeapon: { type: 'frost', damage: 13, interval: 0.95, range: 78, speed: 205, fire: false, burn: false, slow: true, allowFlying: true },
+      skillCooldown: 16,
+      skillDuration: 0
+    },
+    solarius: {
+      id: 'solarius',
+      label: 'SOLARIUS',
+      rarity: 'mythical',
+      weight: 3,
+      role: 'ARCHON',
+      skillName: 'SOLAR',
+      summary: '+3G | SHIELD | LANCE | NOVA',
+      speed: 92,
+      startCoinsBonus: 3,
+      keepHpBonus: 20,
+      repairDiscount: 0,
+      shieldBlock: true,
+      inspireRadius: 0,
+      inspireMult: 1,
+      bonusDropChance: 0,
+      dawnKeepHealBonus: 0,
+      autoWeapon: { type: 'solar', damage: 22, interval: 0.85, range: 118, speed: 240, fire: true, burn: true, allowFlying: true },
+      skillCooldown: 18,
       skillDuration: 0
     }
   },
@@ -310,7 +353,7 @@ Bitcrown.CONFIG = {
       width: 20,
       height: 38,
       maxLevel: 5,
-      range: 165,
+      range: 195,
       arrowSpeed: 195,
       levels: [
         { cost: 4, damage: 12, fireInterval: 1.0, fireArrow: false, doubleShot: false, burn: false },
@@ -433,7 +476,7 @@ Bitcrown.CONFIG = {
       radius: 7,
       flying: false,
       ranged: true,
-      attackRange: 95,
+      attackRange: 68,
       projType: 'dark_arrow',
       projSpeed: 135,
       burstCount: 1,
@@ -787,6 +830,22 @@ Bitcrown.CONFIG = {
     }
   ],
 
+  CHAOS_CONFIG: {
+    days: 6,
+    startCoinsBonus: 6,
+    clearGems: 160,
+    firstClearGems: 100
+  },
+
+  CHAOS_MUTATORS: [
+    { id: 'flying_swarm',  label: 'FLY SWARM',    color: '#c56cf0', desc: '+50% BATS | +1G/BAT' },
+    { id: 'sapper_frenzy', label: 'SAPPER NIGHT', color: '#ff9f43', desc: 'EXTRA SAPPERS | +3G DAWN' },
+    { id: 'swift_horde',   label: 'SWIFT HORDE',  color: '#70d6ff', desc: '+25% SPD | -15% FOE HP' },
+    { id: 'iron_skins',    label: 'IRON SKINS',   color: '#94a0b8', desc: '+25% HP | +1G/KILL' },
+    { id: 'hyper_skill',   label: 'HYPER SKILL',  color: '#ffe66d', desc: '+20% FOE DMG | -40% CD' },
+    { id: 'golden_storm',  label: 'GOLD STORM',   color: '#8ff073', desc: '+30% FOES | 2X FARM & GOLD' }
+  ],
+
   CARD_TIERS: {
     common: {
       label: 'COMMON',
@@ -969,6 +1028,61 @@ Bitcrown.CONFIG = {
       desc1: '+50% FOE GOLD',
       desc2: 'FOES +15% SPD',
       accentWords: ['+50%', 'GOLD', '+15%']
+    },
+    {
+      id: 'frost_arrows',
+      name: 'FROST ARROWS',
+      shortCode: 'FA',
+      category: 'offense',
+      rarity: 'rare',
+      maxStacks: 2,
+      desc1: 'TOWER & KEEP',
+      desc2: 'ARROWS SLOW',
+      accentWords: ['SLOW']
+    },
+    {
+      id: 'iron_thorns',
+      name: 'IRON THORNS',
+      shortCode: 'IT',
+      category: 'defense',
+      rarity: 'common',
+      maxStacks: 2,
+      desc1: 'ALL WALLS REF',
+      desc2: '+6 MELEE DMG',
+      accentWords: ['+6', 'DMG']
+    },
+    {
+      id: 'golden_tax',
+      name: 'GOLDEN TAX',
+      shortCode: 'GT',
+      category: 'eco',
+      rarity: 'rare',
+      maxStacks: 2,
+      desc1: '+15% INTEREST',
+      desc2: 'MAX +12G/DAWN',
+      accentWords: ['+15%', '+12G/DAWN']
+    },
+    {
+      id: 'arcane_surge',
+      name: 'ARCANE SURGE',
+      shortCode: 'AS',
+      category: 'offense',
+      rarity: 'epic',
+      maxStacks: 1,
+      desc1: 'EVERY 5TH SHOT',
+      desc2: 'CHAIN 24 DMG',
+      accentWords: ['5TH', '24', 'DMG']
+    },
+    {
+      id: 'glass_crown',
+      name: 'GLASS CROWN',
+      shortCode: 'GC',
+      category: 'cursed',
+      rarity: 'cursed',
+      maxStacks: 1,
+      desc1: '+40% ALL DMG',
+      desc2: '-35% KEEP HP',
+      accentWords: ['+40%', '-35%']
     }
   ]
 };

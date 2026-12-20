@@ -33,6 +33,8 @@ Bitcrown.Game = (function () {
       pityCount: state.pityCount,
       lastHeroId: World.isHeroUnlocked(state, state.heroId) ? state.heroId : 'squire',
       lastDifficultyId: state.difficultyId || 'normal',
+      lastMode: state.mode || 'campaign',
+      chaosClears: state.chaosClears || 0,
       unlockedStage: state.unlockedStage || 1,
       clearedStages: state.clearedStages || [],
       lastStageId: World.isStageUnlocked(state, state.stageId) ? state.stageId : 1
@@ -89,11 +91,13 @@ Bitcrown.Game = (function () {
     if (!World.isStageUnlocked(state, chosenStage)) {
       chosenStage = 1;
     }
+    var chosenMode = state.mode === 'chaos' ? 'chaos' : 'campaign';
     state.difficultyId = diffId;
     state.heroId = chosenHero;
     state.stageId = chosenStage;
+    state.mode = chosenMode;
     persistMeta(state);
-    var fresh = World.createState('day', diffId, chosenHero, chosenStage);
+    var fresh = World.createState('day', diffId, chosenHero, chosenStage, chosenMode);
     resetIntoState(state, fresh);
   }
 
@@ -249,8 +253,8 @@ Bitcrown.Game = (function () {
     }
   }
 
-  function openCardSelect(state, guaranteeEpic, reason) {
-    var choices = World.rollCardChoices(state, guaranteeEpic);
+  function openCardSelect(state, guaranteeEpic, reason, guaranteeChaos) {
+    var choices = World.rollCardChoices(state, guaranteeEpic, guaranteeChaos);
     if (choices.length === 0) {
       state.bossDefeatedLastNight = false;
       startDayPhase(state);
@@ -281,6 +285,9 @@ Bitcrown.Game = (function () {
           slot.hp = Math.min(slot.maxHp, slot.hp + Math.max(0, slot.maxHp - prevMax));
         }
       }
+    } else if (card.id === 'glass_crown') {
+      state.keep.maxHp = Math.max(40, Math.round(state.keep.maxHp * 0.65));
+      state.keep.hp = Math.min(state.keep.hp, state.keep.maxHp);
     }
 
     state.cardChoices = [];
@@ -288,6 +295,14 @@ Bitcrown.Game = (function () {
     playSfx('card_pick');
     spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 18, '#ffe66d', 16, 65, 110);
     addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, card.name + '!', '#ffe66d');
+
+    if (state.pendingDrafts && state.pendingDrafts > 0) {
+      state.pendingDrafts -= 1;
+      if (state.pendingDrafts === 1) {
+        openCardSelect(state, false, 'CHAOS DRAFT 2/2 (EPIC/CURSED)', true);
+        return;
+      }
+    }
     startDayPhase(state);
   }
 
@@ -295,7 +310,7 @@ Bitcrown.Game = (function () {
     if (state.waveQueue.length === 0) {
       var diff = World.getDifficulty(state);
       var stage = World.getStage(state);
-      var plan = World.buildWavePlan(state.day, diff, state.isBloodMoon, stage);
+      var plan = World.buildWavePlan(state.day, diff, state.isBloodMoon, stage, state.mode, state.chaosMutator);
       state.waveQueue = plan.queue;
       state.waveTotal = plan.total;
       state.waveSides = plan.sides;
@@ -365,6 +380,17 @@ Bitcrown.Game = (function () {
 
     var baseBonus = CONFIG.SURVIVAL_BONUS_BASE + Math.floor(state.day / 2);
     var bonus = state.isBloodMoon ? baseBonus * 2 : baseBonus;
+    if (state.mode === 'chaos' && state.chaosMutator && state.chaosMutator.id === 'sapper_frenzy') {
+      bonus += 3;
+    }
+    var taxStacks = World.getCardStacks(state, 'golden_tax');
+    if (taxStacks > 0) {
+      var interest = Math.min(12 * taxStacks, Math.floor(state.coins * 0.15 * taxStacks));
+      if (interest > 0) {
+        bonus += interest;
+        addFloatingText(state, state.keep.x, CONFIG.GROUND_Y - 88, '+' + interest + 'G TAX', '#ffe66d');
+      }
+    }
     spawnCoins(state, state.keep.x, CONFIG.GROUND_Y - 22, bonus, 45, 0.3);
     addFloatingText(
       state,
@@ -383,8 +409,11 @@ Bitcrown.Game = (function () {
   function startDayPhase(state) {
     var diff = World.getDifficulty(state);
     var stage = World.getStage(state);
+    if (state.mode === 'chaos' && state.day > 1) {
+      state.chaosMutator = World.rollChaosMutator(state.chaosMutator ? state.chaosMutator.id : null);
+    }
     var bloodMoon = World.isBloodMoonDay(state.day, diff, stage);
-    var plan = World.buildWavePlan(state.day, diff, bloodMoon, stage);
+    var plan = World.buildWavePlan(state.day, diff, bloodMoon, stage, state.mode, state.chaosMutator);
 
     state.phase = 'day';
     state.isBloodMoon = bloodMoon;
@@ -396,25 +425,28 @@ Bitcrown.Game = (function () {
     state.bossSide = plan.bossSide;
     state.spawnTimer = 0;
 
-    // Harvest farms
+    // Harvest farms (2x in Golden Storm mutator)
     var farmSpec = CONFIG.BUILDINGS.farm;
     var bonusYield = World.getCardStacks(state, 'golden_harvest') * 2;
+    var farmMult = (state.mode === 'chaos' && state.chaosMutator && state.chaosMutator.id === 'golden_storm') ? 2 : 1;
     for (var i = 0; i < state.slots.length; i++) {
       var slot = state.slots[i];
       if (slot.built && slot.type === 'farm' && slot.level > 0) {
-        var yieldCoins = farmSpec.levels[slot.level - 1].coinsPerDay + bonusYield;
+        var yieldCoins = (farmSpec.levels[slot.level - 1].coinsPerDay + bonusYield) * farmMult;
         spawnCoins(state, slot.x, CONFIG.GROUND_Y - 14, yieldCoins, 34, 0.2);
         addFloatingText(state, slot.x, CONFIG.GROUND_Y - 26, '+' + yieldCoins + 'G', '#ffe66d');
       }
     }
 
-    var title = (state.endless ? 'ENDLESS DAY ' : 'DAY ') + state.day;
-    var sub = plan.bossType
-      ? 'BOSS TONIGHT: ' + plan.bossSide.toUpperCase()
-      : bloodMoon
-        ? 'BLOOD MOON TONIGHT!'
-        : 'THREAT: ' + World.formatSideHint(plan.sides);
-    setAnnouncement(state, title, sub, 2.8);
+    var title = (state.endless ? 'ENDLESS DAY ' : (state.mode === 'chaos' ? 'CHAOS DAY ' : 'DAY ')) + state.day;
+    var sub = (state.mode === 'chaos' && state.chaosMutator)
+      ? state.chaosMutator.label + ': ' + state.chaosMutator.desc
+      : plan.bossType
+        ? 'BOSS TONIGHT: ' + plan.bossSide.toUpperCase()
+        : bloodMoon
+          ? 'BLOOD MOON TONIGHT!'
+          : 'THREAT: ' + World.formatSideHint(plan.sides);
+    setAnnouncement(state, title, sub, 3.0);
   }
 
   function triggerGameOver(state, reason) {
@@ -426,22 +458,32 @@ Bitcrown.Game = (function () {
   }
 
   function triggerVictory(state) {
+    var isChaos = state.mode === 'chaos';
     var stage = World.getStage(state);
-    var isFirstClear = !World.isStageCleared(state, stage.id);
-    if (isFirstClear) {
-      state.clearedStages.push(stage.id);
-      state.firstClearAwarded = true;
-    }
-    if (stage.id < CONFIG.STAGES.length && state.unlockedStage < stage.id + 1) {
-      state.unlockedStage = stage.id + 1;
+    var gemReward = 0;
+    if (isChaos) {
+      var isFirstChaos = (state.chaosClears || 0) === 0;
+      state.chaosClears = (state.chaosClears || 0) + 1;
+      state.firstClearAwarded = isFirstChaos;
+      gemReward = CONFIG.CHAOS_CONFIG.clearGems + (isFirstChaos ? CONFIG.CHAOS_CONFIG.firstClearGems : 0);
+      state.score += 900;
+    } else {
+      var isFirstClear = !World.isStageCleared(state, stage.id);
+      if (isFirstClear) {
+        state.clearedStages.push(stage.id);
+        state.firstClearAwarded = true;
+      }
+      if (stage.id < CONFIG.STAGES.length && state.unlockedStage < stage.id + 1) {
+        state.unlockedStage = stage.id + 1;
+      }
+      state.score += 500 + stage.id * 150;
+      gemReward = (stage.clearGems || CONFIG.GACHA.VICTORY_GEMS) + (isFirstClear ? (stage.firstClearGems || 0) : 0);
     }
     state.phase = 'victory';
-    state.score += 500 + stage.id * 150;
     state.paused = false;
     playSfx('victory');
     spawnVfx(state, 'gold_burst', 90, 56, { screen: true, scale: 1.2 });
     spawnVfx(state, 'gold_burst', 230, 56, { screen: true, scale: 1.2 });
-    var gemReward = (stage.clearGems || CONFIG.GACHA.VICTORY_GEMS) + (isFirstClear ? (stage.firstClearGems || 0) : 0);
     awardGems(state, gemReward, state.keep.x, CONFIG.GROUND_Y - 76);
     recordProgress(state);
     persistMeta(state);
@@ -456,14 +498,17 @@ Bitcrown.Game = (function () {
     var scaleDmg = 1 + dayIdx * CONFIG.WAVE_SCALE.dmgPerDay;
     var isElite = Boolean(elite && !spec.boss);
 
+    var mutId = (state.mode === 'chaos' && state.chaosMutator) ? state.chaosMutator.id : null;
+    var mutHpMult = mutId === 'iron_skins' ? 1.25 : mutId === 'swift_horde' ? 0.85 : 1;
+    var mutDmgMult = mutId === 'hyper_skill' ? 1.2 : 1;
     var hp = Math.round(
-      spec.hp * scaleHp * diff.hpMult * (stage.hpMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteHpMult : 1)
+      spec.hp * scaleHp * diff.hpMult * (stage.hpMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteHpMult : 1) * mutHpMult
     );
     var dmg = Math.round(
-      spec.damage * scaleDmg * diff.dmgMult * (stage.dmgMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteDmgMult : 1)
+      spec.damage * scaleDmg * diff.dmgMult * (stage.dmgMult || 1) * (isElite ? CONFIG.WAVE_SCALE.eliteDmgMult : 1) * mutDmgMult
     );
 
-    var speedMult = diff.speedMult;
+    var speedMult = diff.speedMult * (mutId === 'swift_horde' ? 1.25 : 1);
     if (state.isBloodMoon) {
       speedMult *= CONFIG.WAVE_SCALE.bloodMoonSpeedMult;
     }
@@ -579,6 +624,14 @@ Bitcrown.Game = (function () {
       if (pactStacks > 0) {
         drop = Math.ceil(drop * (1 + 0.5 * pactStacks));
       }
+      var kMutId = (state.mode === 'chaos' && state.chaosMutator) ? state.chaosMutator.id : null;
+      if (kMutId === 'iron_skins') {
+        drop += 1;
+      } else if (kMutId === 'flying_swarm' && enemy.flying) {
+        drop += 1;
+      } else if (kMutId === 'golden_storm') {
+        drop = Math.ceil(drop * 1.5);
+      }
 
       spawnParticles(
         state,
@@ -666,8 +719,8 @@ Bitcrown.Game = (function () {
           var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
           var oilStacks = World.getCardStacks(state, 'blazing_oil');
           var starMult = getStarMult(state, hero);
-          var wDmg = Math.round(w.damage * keenMult * starMult);
-          fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0);
+          var wDmg = Math.round(w.damage * keenMult * starMult * (World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1));
+          fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow));
         }
       }
     }
@@ -694,6 +747,9 @@ Bitcrown.Game = (function () {
     var starMult = getStarMult(state, hero);
     var powerMult = (1 + 0.25 * hornStacks) * starMult;
     var cd = Math.max(6, hero.skillCooldown - 4 * hornStacks);
+    if (state.mode === 'chaos' && state.chaosMutator && state.chaosMutator.id === 'hyper_skill') {
+      cd = Math.max(4, Math.round(cd * 0.6));
+    }
     state.rally.cooldown = cd;
 
     if (hero.id === 'squire') {
@@ -845,10 +901,56 @@ Bitcrown.Game = (function () {
           addFloatingText(state, state.keep.x, CONFIG.GROUND_Y - 64, '+' + kh + ' KEEP HP', '#8ff073');
         }
       }
+    } else if (hero.id === 'frostblade') {
+      playSfx('skill_aegis');
+      spawnVfx(state, 'frost_shatter', state.king.x + state.king.facing * 40, CONFIG.GROUND_Y - 12, { scale: 1.7 });
+      state.camera.shake = Math.max(state.camera.shake, 2.5);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'BLIZZARD!', '#70d6ff');
+      var blizzDmg = Math.round(40 * powerMult);
+      var fSnap = state.enemies.slice();
+      for (var fi = 0; fi < fSnap.length; fi++) {
+        var fe = fSnap[fi];
+        if (Math.abs(fe.x - state.king.x) <= 110) {
+          fe.stunTimer = Math.max(fe.stunTimer || 0, 2.2);
+          fe.slowTimer = Math.max(fe.slowTimer || 0, 4.0);
+          spawnVfx(state, 'frost_shatter', fe.x, fe.y - 8, { scale: 0.9 });
+          applyDamageToEnemy(state, fe, blizzDmg, { ignoreResist: true, slow: true });
+        }
+      }
+    } else if (hero.id === 'solarius') {
+      playSfx('skill_smite');
+      spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 16, { scale: 1.7 });
+      state.camera.shake = Math.max(state.camera.shake, 3.8);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, 'SOLAR NOVA!', '#ff2e93');
+      var novaDmg = Math.round(85 * powerMult);
+      var nTargets = state.enemies.filter(function (en) {
+        return Math.abs(en.x - state.king.x) <= 220;
+      });
+      nTargets.sort(function (a1, a2) {
+        return Math.abs(a1.x - state.king.x) - Math.abs(a2.x - state.king.x);
+      });
+      var nCount = Math.min(5, nTargets.length);
+      for (var si = 0; si < nCount; si++) {
+        var solE = nTargets[si];
+        solE.stunTimer = Math.max(solE.stunTimer || 0, 2.0);
+        spawnVfx(state, 'arcane_pillar', solE.x, solE.y, { scale: 1.3 });
+        applyDamageToEnemy(state, solE, novaDmg, { ignoreResist: true, burn: true });
+      }
+      if (state.keep.hp < state.keep.maxHp) {
+        state.keep.hp = Math.min(state.keep.maxHp, state.keep.hp + 25);
+        addFloatingText(state, state.keep.x, CONFIG.GROUND_Y - 64, '+25 KEEP HP', '#8ff073');
+      }
+      for (var sw = 0; sw < state.slots.length; sw++) {
+        var sWall = state.slots[sw];
+        if (sWall.type === 'wall' && sWall.built && sWall.hp < sWall.maxHp) {
+          sWall.hp = Math.min(sWall.maxHp, sWall.hp + 35);
+          addFloatingText(state, sWall.x, CONFIG.GROUND_Y - 34, '+35 HP', '#8ff073');
+        }
+      }
     }
   }
 
-  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn) {
+  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn, slow) {
     var gravity = 240;
     var targetX = target.x + target.dir * 3;
     var targetY = target.y - target.height * 0.5;
@@ -867,6 +969,7 @@ Bitcrown.Game = (function () {
       damage: damage,
       fireArrow: Boolean(fireArrow),
       burn: Boolean(burn),
+      slow: Boolean(slow),
       life: flightTime + 0.65
     });
     playSfx('arrow_shoot');
@@ -923,7 +1026,10 @@ Bitcrown.Game = (function () {
     var baseSpeedMult = state.rally.activeTimer > 0 ? CONFIG.RALLY.speedMultiplier : 1;
     var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
     var oilStacks = World.getCardStacks(state, 'blazing_oil');
-    var heavyMult = 1 + 0.25 * World.getCardStacks(state, 'heavy_boulders');
+    var frostArrows = World.getCardStacks(state, 'frost_arrows') > 0;
+    var arcaneSurge = World.getCardStacks(state, 'arcane_surge') > 0;
+    var glassMult = World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1;
+    var heavyMult = (1 + 0.25 * World.getCardStacks(state, 'heavy_boulders')) * glassMult;
     var twinVolley = World.getCardStacks(state, 'twin_volley') > 0;
     var royalGuard = World.getCardStacks(state, 'royal_guard') > 0;
     var regenStacks = World.getCardStacks(state, 'masonry_regen');
@@ -943,10 +1049,10 @@ Bitcrown.Game = (function () {
     var keepTarget = findNearestEnemy(state, state.keep.x, keepSpec.range, 0, true);
     if (keepTarget && state.keep.fireTimer <= 0) {
       state.keep.fireTimer = keepSpec.fireInterval;
-      var kDmg = Math.round(keepSpec.damage * keenMult);
-      fireArrowAt(state, state.keep.x, CONFIG.GROUND_Y - 44, keepTarget, kDmg, keepSpec.arrowSpeed, oilStacks > 0, oilStacks > 0);
+      var kDmg = Math.round(keepSpec.damage * keenMult * glassMult);
+      fireArrowAt(state, state.keep.x, CONFIG.GROUND_Y - 44, keepTarget, kDmg, keepSpec.arrowSpeed, oilStacks > 0, oilStacks > 0, frostArrows);
       if (royalGuard) {
-        fireArrowAt(state, state.keep.x + 6, CONFIG.GROUND_Y - 47, keepTarget, kDmg, keepSpec.arrowSpeed + 12, oilStacks > 0, oilStacks > 0);
+        fireArrowAt(state, state.keep.x + 6, CONFIG.GROUND_Y - 47, keepTarget, kDmg, keepSpec.arrowSpeed + 12, oilStacks > 0, oilStacks > 0, frostArrows);
       }
     }
 
@@ -983,15 +1089,24 @@ Bitcrown.Game = (function () {
           slot.shotCount += 1;
           var isFire = lvlSpec.fireArrow || oilStacks > 0;
           var hasBurn = lvlSpec.burn || oilStacks > 0;
-          var shotDmg = Math.round(lvlSpec.damage * keenMult);
+          var shotDmg = Math.round(lvlSpec.damage * keenMult * glassMult);
           var startY = CONFIG.GROUND_Y - (slot.level >= 4 ? 41 : slot.level >= 2 ? 38 : 34);
 
-          fireArrowAt(state, slot.x, startY, target, shotDmg, towerSpec.arrowSpeed, isFire, hasBurn);
+          fireArrowAt(state, slot.x, startY, target, shotDmg, towerSpec.arrowSpeed, isFire, hasBurn, frostArrows);
           if (lvlSpec.doubleShot) {
-            fireArrowAt(state, slot.x + 4, startY - 3, target, shotDmg, towerSpec.arrowSpeed + 10, isFire, hasBurn);
+            fireArrowAt(state, slot.x + 4, startY - 3, target, shotDmg, towerSpec.arrowSpeed + 10, isFire, hasBurn, frostArrows);
           }
           if (twinVolley && slot.shotCount % 3 === 0) {
-            fireArrowAt(state, slot.x - 4, startY - 2, target, shotDmg, towerSpec.arrowSpeed + 16, isFire, hasBurn);
+            fireArrowAt(state, slot.x - 4, startY - 2, target, shotDmg, towerSpec.arrowSpeed + 16, isFire, hasBurn, frostArrows);
+          }
+          if (arcaneSurge && slot.shotCount % 5 === 0) {
+            var aSnap = state.enemies.filter(function (en) {
+              return Math.abs(en.x - slot.x) <= towerSpec.range + 20;
+            });
+            for (var ai = 0; ai < Math.min(2, aSnap.length); ai++) {
+              spawnVfx(state, 'arcane_pillar', aSnap[ai].x, aSnap[ai].y, { scale: 0.75 });
+              applyDamageToEnemy(state, aSnap[ai], Math.round(24 * glassMult), { ignoreResist: true });
+            }
           }
         }
       } else if (slot.type === 'catapult') {
@@ -1048,7 +1163,8 @@ Bitcrown.Game = (function () {
           applyDamageToEnemy(state, enemy, arrow.damage, {
             isArrow: true,
             ignoreResist: arrow.fireArrow,
-            burn: arrow.burn
+            burn: arrow.burn,
+            slow: arrow.slow
           });
 
           if (arrow.fireArrow) {
@@ -1154,7 +1270,7 @@ Bitcrown.Game = (function () {
     } else {
       playSfx(isBlast ? 'enemy_fireball_hit' : 'wall_hit');
     }
-    return wallSpec.thorns || 0;
+    return (wallSpec.thorns || 0) + World.getCardStacks(state, 'iron_thorns') * 6;
   }
 
   function hitKingWithHazard(state, sourceX) {
@@ -1684,6 +1800,23 @@ Bitcrown.Game = (function () {
     if (input.click) {
       var cx = input.click.x;
       var cy = input.click.y;
+      // Mode toggle pills (y: 12..28, x: 18..96 = CAMPAIGN, x: 100..186 = CHAOS)
+      if (cy >= 10 && cy <= 30) {
+        if (cx >= 18 && cx <= 96) {
+          state.mode = 'campaign';
+          state.gacha.message = '';
+          persistMeta(state);
+          playSfx('ui_click');
+          return;
+        }
+        if (cx >= 100 && cx <= 186) {
+          state.mode = 'chaos';
+          state.gacha.message = '';
+          persistMeta(state);
+          playSfx('ui_click');
+          return;
+        }
+      }
       // 5 stage nodes: y 40..78, x: 24 + i * 56, w: 48
       if (cy >= 38 && cy <= 80) {
         for (var i = 0; i < maxStages; i++) {
@@ -2020,6 +2153,10 @@ Bitcrown.Game = (function () {
     updateCamera(state, dt);
 
     if (state.phase === 'day') {
+      if (state.pendingDrafts === 2 && state.day === 1) {
+        openCardSelect(state, false, 'CHAOS DRAFT 1/2', false);
+        return;
+      }
       if (input.skipDay) {
         startDuskPhase(state);
         return;
@@ -2050,7 +2187,8 @@ Bitcrown.Game = (function () {
 
       if (state.waveQueue.length === 0 && state.enemies.length === 0) {
         var curStage = World.getStage(state);
-        if (!state.endless && state.day >= curStage.days) {
+        var maxDays = state.mode === 'chaos' ? CONFIG.CHAOS_CONFIG.days : curStage.days;
+        if (!state.endless && state.day >= maxDays) {
           triggerVictory(state);
         } else {
           startDawnPhase(state);
@@ -2062,7 +2200,7 @@ Bitcrown.Game = (function () {
         state.day += 1;
         if (state.bossDefeatedLastNight) {
           openCardSelect(state, true, 'BOSS REWARD! PICK A CARD');
-        } else if (state.day >= 3 && state.day % 2 === 1) {
+        } else if (state.mode === 'chaos' || (state.day >= 3 && state.day % 2 === 1)) {
           openCardSelect(state, false, 'CHOOSE A ROYAL CARD');
         } else {
           startDayPhase(state);

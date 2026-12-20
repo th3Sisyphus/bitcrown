@@ -49,6 +49,8 @@
       pityCount: currentState.pityCount,
       lastHeroId: World.isHeroUnlocked(currentState, currentState.heroId) ? currentState.heroId : 'squire',
       lastDifficultyId: currentState.difficultyId || 'normal',
+      lastMode: currentState.mode || 'campaign',
+      chaosClears: currentState.chaosClears || 0,
       unlockedStage: currentState.unlockedStage || 1,
       clearedStages: currentState.clearedStages || [],
       lastStageId: World.isStageUnlocked(currentState, currentState.stageId) ? currentState.stageId : 1
@@ -168,11 +170,22 @@
     for (var i = 0; i < buttons.length; i++) {
       (function (btn) {
         var action = btn.getAttribute('data-action');
+        var activePointers = {};
+
+        btn.addEventListener('contextmenu', function (e) {
+          e.preventDefault();
+        });
 
         btn.addEventListener('pointerdown', function (e) {
           e.preventDefault();
           if (Audio) {
             Audio.unlock();
+          }
+          activePointers[e.pointerId] = true;
+          if (btn.setPointerCapture) {
+            try {
+              btn.setPointerCapture(e.pointerId);
+            } catch (err) {}
           }
           btn.classList.add('is-active');
           if (action === 'left' || action === 'right') {
@@ -184,45 +197,117 @@
             queuedActions.rally = true;
           } else if (action === 'pause') {
             queuedActions.pause = true;
+          } else if (action === 'skipDay') {
+            queuedActions.skipDay = true;
           }
         });
 
-        function release() {
-          btn.classList.remove('is-active');
-          if (action === 'left' || action === 'right') {
-            touchHeld[action] = false;
+        function release(e) {
+          if (e && e.pointerId !== undefined) {
+            delete activePointers[e.pointerId];
+          } else {
+            activePointers = {};
+          }
+          if (Object.keys(activePointers).length === 0) {
+            btn.classList.remove('is-active');
+            if (action === 'left' || action === 'right') {
+              touchHeld[action] = false;
+            }
           }
         }
 
         btn.addEventListener('pointerup', release);
         btn.addEventListener('pointercancel', release);
-        btn.addEventListener('pointerleave', release);
+        btn.addEventListener('lostpointercapture', release);
       })(buttons[i]);
     }
   }
 
-  canvas.addEventListener('click', function (e) {
+  function bindFullscreenButton() {
+    var fsBtn = document.querySelector('[data-action="fullscreen"]');
+    if (!fsBtn) {
+      return;
+    }
+    var docEl = document.documentElement;
+    var reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    var exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!reqFs) {
+      fsBtn.hidden = true;
+      return;
+    }
+
+    function updateFsLabel() {
+      var isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      fsBtn.textContent = isFs ? '✕' : '⛶';
+      fsBtn.setAttribute('aria-label', isFs ? 'Exit Fullscreen' : 'Fullscreen');
+    }
+
+    fsBtn.addEventListener('click', function () {
+      if (Audio) {
+        Audio.unlock();
+      }
+      var isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (isFs && exitFs) {
+        try {
+          exitFs.call(document);
+        } catch (err) {}
+      } else {
+        try {
+          var p = reqFs.call(docEl);
+          if (p && p.catch) {
+            p.catch(function () {});
+          }
+        } catch (err) {}
+      }
+    });
+
+    document.addEventListener('fullscreenchange', updateFsLabel);
+    document.addEventListener('webkitfullscreenchange', updateFsLabel);
+    updateFsLabel();
+  }
+
+  function handleCanvasTap(clientX, clientY) {
     if (Audio) {
       Audio.unlock();
     }
     var rect = canvas.getBoundingClientRect();
-    var lx = Math.round(((e.clientX - rect.left) / rect.width) * CONFIG.WIDTH);
-    var ly = Math.round(((e.clientY - rect.top) / rect.height) * CONFIG.HEIGHT);
-    if (Audio && lx >= 292 && lx <= CONFIG.WIDTH && ly >= 166 && ly <= CONFIG.HEIGHT) {
+    if (rect.width <= 0 || rect.height <= 0) {
+      return;
+    }
+    var lx = Math.round(((clientX - rect.left) / rect.width) * CONFIG.WIDTH);
+    var ly = Math.round(((clientY - rect.top) / rect.height) * CONFIG.HEIGHT);
+    // Slightly enlarged touch-friendly hitboxes for bottom-right badges
+    if (Audio && lx >= 292 && lx <= CONFIG.WIDTH && ly >= 162 && ly <= CONFIG.HEIGHT) {
       Audio.toggleMute();
       return;
     }
-    if (I18n && lx >= 270 && lx <= 291 && ly >= 166 && ly <= CONFIG.HEIGHT) {
+    if (I18n && lx >= 266 && lx <= 291 && ly >= 162 && ly <= CONFIG.HEIGHT) {
       I18n.cycleLang();
       return;
     }
     queuedActions.click = { x: lx, y: ly };
+  }
+
+  canvas.addEventListener('contextmenu', function (e) {
+    e.preventDefault();
   });
+
+  if (window.PointerEvent) {
+    canvas.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      handleCanvasTap(e.clientX, e.clientY);
+    });
+  } else {
+    canvas.addEventListener('click', function (e) {
+      handleCanvasTap(e.clientX, e.clientY);
+    });
+  }
 
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('blur', handleBlur);
   bindTouchControls();
+  bindFullscreenButton();
 
   var lastTime = performance.now();
 

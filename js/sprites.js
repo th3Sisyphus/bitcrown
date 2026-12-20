@@ -1531,6 +1531,111 @@ Bitcrown.Sprites = (function () {
         '.....KKKKK......',
         '................'
       ]
+    },
+    frost_arrows: {
+      palette: { K: '#0c1626', W: '#ffffff', L: '#a6ecff', B: '#3ca4f2', D: '#1b4f8c' },
+      rows: [
+        '............KKK.',
+        '...........KWWK.',
+        '..........KWLLK.',
+        '.........KLLBK..',
+        '........KBBBK...',
+        '.......KBLBK....',
+        '..KK..KBBBK.....',
+        '.KLLKKBBBK......',
+        'KWWLLBBBK.......',
+        '.KKKBLBK........',
+        '...KBBK..K..K...',
+        '..KBBK..KLLKLK..',
+        '.KDBK...KLWWLK..',
+        'KDDK.....KKKK...',
+        '.KK.............',
+        '................'
+      ]
+    },
+    iron_thorns: {
+      palette: { K: '#11141f', W: '#eef2fa', G: '#8b94ab', D: '#49526b', R: '#ff6b6b' },
+      rows: [
+        '................',
+        '...K...K...K....',
+        '..KWK.KWK.KWK...',
+        '..KWK.KWK.KWK...',
+        '.KWGKKWGKKWGK...',
+        '.KGGKKGGKKGGK...',
+        'KGGGGGGGGGGGGK..',
+        'KWWGGGRRGGGWWK..',
+        'KGGDDGRRGDDGGK..',
+        'KDDDDDDDDDDDDK..',
+        'KGGDDGGGGDDGGK..',
+        'KGGGGGGGGGGGGK..',
+        'KDDDDDDDDDDDDK..',
+        'KKKKKKKKKKKKKK..',
+        '................',
+        '................'
+      ]
+    },
+    golden_tax: {
+      palette: { K: '#1c1208', W: '#fff9c4', Y: '#ffe66d', G: '#f5b841', O: '#b87314', E: '#6bbf59' },
+      rows: [
+        '.....KKKKKK.....',
+        '...KKYYYYYYKK...',
+        '..KYWWGGGGWWYK..',
+        '.KYWGGGGGGGGWYK.',
+        '.KYGGYYYYYYGGYK.',
+        '.KYGGYWWWWYGGYK.',
+        '.KYGGYWGGWYGGYK.',
+        '.KYGGYWWWWYGGYK.',
+        '.KYGGYYYYYYGGYK.',
+        '..KYGGGGGGGGYK..',
+        '...KKGOOOOGKK...',
+        '..KKEEEOOEEEKK..',
+        '.KEEEEWWWWEEEEK.',
+        '..KKKKKKKKKKKK..',
+        '................',
+        '................'
+      ]
+    },
+    arcane_surge: {
+      palette: { K: '#120821', W: '#ffffff', P: '#e066ff', B: '#70a1ff', Y: '#ffe66d' },
+      rows: [
+        '........KKKK....',
+        '.......KWWWK....',
+        '......KWWPPK....',
+        '.....KWWPPK.....',
+        '....KWWPPK......',
+        '...KWWPPPPPPK...',
+        '..KWWYYYYYWWWK..',
+        '..KPPBBBBWWPPK..',
+        '...KKKKKWWPPK...',
+        '.......KWWPK....',
+        '......KWWPK.....',
+        '.....KWWPK......',
+        '....KWWPK.......',
+        '....KPPK........',
+        '.....KK.........',
+        '................'
+      ]
+    },
+    glass_crown: {
+      palette: { K: '#14060d', W: '#ffffff', R: '#ff4d6d', M: '#c9184a', P: '#ff94b8', L: '#a6ecff' },
+      rows: [
+        '................',
+        '..K....KK....K..',
+        '.KPK..KWWK..KPK.',
+        '.KRRKKRLLRKKRRK.',
+        '.KRRRKRRRRKRRRK.',
+        '.KRRRRRMMRRRRRK.',
+        '.KRRWWRKRRWWRRK.',
+        '.KRRLLRKRRLLRRK.',
+        '.KRRRRKRRRRRRRK.',
+        '.KMMMMKMMMMMMMK.',
+        '.KMMKKKKKKKKMMK.',
+        '..KKKKKKKKKKKK..',
+        '....K..K..K.....',
+        '.......R..M.....',
+        '................',
+        '................'
+      ]
     }
   };
 

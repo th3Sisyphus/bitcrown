@@ -15,6 +15,8 @@ Bitcrown.World = (function () {
       pityCount: 0,
       lastHeroId: 'squire',
       lastDifficultyId: 'normal',
+      lastMode: 'campaign',
+      chaosClears: 0,
       unlockedStage: 1,
       clearedStages: [],
       lastStageId: 1
@@ -45,6 +47,8 @@ Bitcrown.World = (function () {
       var lastDifficultyId = (parsed.lastDifficultyId && CONFIG.DIFFICULTIES[parsed.lastDifficultyId])
         ? parsed.lastDifficultyId
         : 'normal';
+      var lastMode = parsed.lastMode === 'chaos' ? 'chaos' : 'campaign';
+      var chaosClears = Math.max(0, Number(parsed.chaosClears) || 0);
       var maxStages = CONFIG.STAGES.length;
       var unlockedStage = Math.max(1, Math.min(maxStages, Number(parsed.unlockedStage) || 1));
       var clearedStages = Array.isArray(parsed.clearedStages) ? parsed.clearedStages.slice() : [];
@@ -58,6 +62,8 @@ Bitcrown.World = (function () {
         pityCount: Math.max(0, Number(parsed.pityCount) || 0),
         lastHeroId: lastHero,
         lastDifficultyId: lastDifficultyId,
+        lastMode: lastMode,
+        chaosClears: chaosClears,
         unlockedStage: unlockedStage,
         clearedStages: clearedStages,
         lastStageId: lastStageId
@@ -78,6 +84,8 @@ Bitcrown.World = (function () {
         pityCount: meta.pityCount || 0,
         lastHeroId: meta.lastHeroId || 'squire',
         lastDifficultyId: (meta.lastDifficultyId && CONFIG.DIFFICULTIES[meta.lastDifficultyId]) ? meta.lastDifficultyId : 'normal',
+        lastMode: meta.lastMode === 'chaos' ? 'chaos' : 'campaign',
+        chaosClears: Math.max(0, Number(meta.chaosClears) || 0),
         unlockedStage: meta.unlockedStage || 1,
         clearedStages: meta.clearedStages || [],
         lastStageId: meta.lastStageId || 1
@@ -160,7 +168,7 @@ Bitcrown.World = (function () {
       var h = CONFIG.HEROES[CONFIG.HERO_ORDER[i]];
       if (h.weight > 0) {
         allPool.push(h);
-        if (h.rarity === 'epic' || h.rarity === 'legend') {
+        if (h.rarity === 'epic' || h.rarity === 'legend' || h.rarity === 'mythical') {
           highPool.push(h);
         }
       }
@@ -168,7 +176,7 @@ Bitcrown.World = (function () {
 
     var pool = state.pityCount >= gCfg.PITY_LIMIT ? highPool : allPool;
     var rolled = rollWeightedFromPool(pool);
-    if (rolled.rarity === 'epic' || rolled.rarity === 'legend') {
+    if (rolled.rarity === 'epic' || rolled.rarity === 'legend' || rolled.rarity === 'mythical') {
       state.pityCount = 0;
     }
 
@@ -202,6 +210,9 @@ Bitcrown.World = (function () {
       heroStars: state.heroStars,
       pityCount: state.pityCount,
       lastHeroId: isNew ? rolled.id : (isHeroUnlocked(state, state.heroId) ? state.heroId : 'squire'),
+      lastDifficultyId: state.difficultyId || 'normal',
+      lastMode: state.mode || 'campaign',
+      chaosClears: state.chaosClears || 0,
       unlockedStage: state.unlockedStage || 1,
       clearedStages: state.clearedStages || [],
       lastStageId: state.stageId || 1
@@ -351,8 +362,40 @@ Bitcrown.World = (function () {
     return out;
   }
 
-  function buildWavePlan(day, diff, isBloodMoon, stage) {
-    var wave = getWaveConfig(day, stage);
+  function rollChaosMutator(prevId) {
+    var list = CONFIG.CHAOS_MUTATORS || [];
+    if (list.length === 0) {
+      return null;
+    }
+    var pool = list.filter(function (m) { return m.id !== prevId; });
+    if (pool.length === 0) {
+      pool = list;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function buildWavePlan(day, diff, isBloodMoon, stage, mode, chaosMutator) {
+    var wave = Object.assign({}, getWaveConfig(day, stage));
+    var mutId = (mode === 'chaos' && chaosMutator) ? chaosMutator.id : null;
+
+    if (mode === 'chaos') {
+      if (mutId === 'flying_swarm') {
+        wave.bats = Math.ceil((wave.bats || 2) * 1.5) + 1;
+      } else if (mutId === 'sapper_frenzy') {
+        wave.sappers = (wave.sappers || 0) + 2;
+      } else if (mutId === 'golden_storm') {
+        wave.sides = ['left', 'right'];
+        wave.slimes = Math.ceil((wave.slimes || 1) * 1.3);
+        wave.goblins = Math.ceil((wave.goblins || 1) * 1.3);
+        wave.garchers = Math.ceil((wave.garchers || 1) * 1.3);
+      }
+      // Guarantee a climactic random Boss on Day 6 in Chaos Realm
+      if (day === CONFIG.CHAOS_CONFIG.days && !wave.boss) {
+        var chaosBosses = ['necromancer', 'troll', 'wyvern'];
+        wave.boss = chaosBosses[Math.floor(Math.random() * chaosBosses.length)];
+      }
+    }
+
     var types = interleavePool(wave);
     var interval = wave.interval * (isBloodMoon ? CONFIG.WAVE_SCALE.bloodMoonIntervalMult : 1);
     var eliteRate = wave.eliteRate || 0;
@@ -460,15 +503,19 @@ Bitcrown.World = (function () {
     };
   }
 
-  function rollCardChoices(state, guaranteeEpic) {
+  function rollCardChoices(state, guaranteeEpic, guaranteeChaos) {
     var eligible = [];
     var epics = [];
+    var chaosPool = [];
     for (var i = 0; i < CONFIG.CARDS.length; i++) {
       var card = CONFIG.CARDS[i];
       if (getCardStacks(state, card.id) < card.maxStacks) {
         eligible.push(card);
         if (card.rarity === 'epic') {
           epics.push(card);
+        }
+        if (card.rarity === 'epic' || card.rarity === 'cursed') {
+          chaosPool.push(card);
         }
       }
     }
@@ -483,7 +530,11 @@ Bitcrown.World = (function () {
     }
 
     var picks = [];
-    if (guaranteeEpic && epics.length > 0) {
+    if (guaranteeChaos && chaosPool.length > 0) {
+      var chosenChaos = chaosPool[Math.floor(Math.random() * chaosPool.length)];
+      picks.push(chosenChaos);
+      pool = pool.filter(function (c) { return c.id !== chosenChaos.id; });
+    } else if (guaranteeEpic && epics.length > 0) {
       var chosenEpic = epics[Math.floor(Math.random() * epics.length)];
       picks.push(chosenEpic);
       pool = pool.filter(function (c) { return c.id !== chosenEpic.id; });
@@ -496,9 +547,12 @@ Bitcrown.World = (function () {
     return picks;
   }
 
-  function createState(startPhase, difficultyId, heroId, stageId) {
+  function createState(startPhase, difficultyId, heroId, stageId, modeOverride) {
     var meta = loadMeta();
     var phase = startPhase || 'title';
+    var mode = (modeOverride === 'chaos' || modeOverride === 'campaign')
+      ? modeOverride
+      : (meta.lastMode === 'chaos' ? 'chaos' : 'campaign');
     var diffId = (difficultyId && CONFIG.DIFFICULTIES[difficultyId])
       ? difficultyId
       : ((meta.lastDifficultyId && CONFIG.DIFFICULTIES[meta.lastDifficultyId]) ? meta.lastDifficultyId : 'normal');
@@ -518,11 +572,17 @@ Bitcrown.World = (function () {
     var hero = CONFIG.HEROES[chosenHeroId];
     var stage = CONFIG.STAGES[chosenStageId - 1] || CONFIG.STAGES[0];
     var keepMaxHp = CONFIG.KEEP.maxHp + (hero.keepHpBonus || 0);
+    var chaosMutator = (mode === 'chaos') ? rollChaosMutator(null) : null;
     var bloodMoon = isBloodMoonDay(1, diff, stage);
-    var wavePlan = buildWavePlan(1, diff, bloodMoon, stage);
+    var wavePlan = buildWavePlan(1, diff, bloodMoon, stage, mode, chaosMutator);
+    var chaosBonusCoins = (mode === 'chaos') ? CONFIG.CHAOS_CONFIG.startCoinsBonus : 0;
 
     return {
       phase: phase,
+      mode: mode,
+      chaosClears: meta.chaosClears || 0,
+      chaosMutator: chaosMutator,
+      pendingDrafts: (mode === 'chaos' && phase === 'day') ? 2 : 0,
       paused: false,
       endless: false,
       difficultyId: diffId,
@@ -535,7 +595,7 @@ Bitcrown.World = (function () {
       phaseTimer: phase === 'day' ? diff.dayDuration : 0,
       time: 0,
 
-      coins: diff.startCoins + (hero.startCoinsBonus || 0) + (stage.startCoinsBonus || 0),
+      coins: diff.startCoins + (hero.startCoinsBonus || 0) + (stage.startCoinsBonus || 0) + chaosBonusCoins,
       score: 0,
       kills: 0,
       bestDay: meta.bestDay,
@@ -640,6 +700,7 @@ Bitcrown.World = (function () {
     getWallMaxHp: getWallMaxHp,
     createState: createState,
     buildWavePlan: buildWavePlan,
+    rollChaosMutator: rollChaosMutator,
     formatSideHint: formatSideHint,
     getSlotAction: getSlotAction,
     rollCardChoices: rollCardChoices

@@ -13,7 +13,9 @@ Bitcrown.Assets = (function () {
     alchemist: { src: 'assets/sprites/alchemist.png', frames: 3 },
     ranger: { src: 'assets/sprites/ranger.png', frames: 3 },
     pyromancer: { src: 'assets/sprites/pyromancer.png', frames: 3 },
+    frostblade: { src: 'assets/sprites/frostblade.png', frames: 3 },
     valkyrie: { src: 'assets/sprites/valkyrie.png', frames: 3 },
+    solarius: { src: 'assets/sprites/solarius.png', frames: 3 },
 
     // 7 Regular Enemies (32x32/frame -> 64x32 PNG: Move 1, Move 2)
     slime: { src: 'assets/sprites/slime.png', frames: 2 },

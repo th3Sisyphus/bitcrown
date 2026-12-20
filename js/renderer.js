@@ -749,6 +749,12 @@ Bitcrown.Renderer = (function () {
     if (heroId === 'pyromancer') {
       return { idle: Sprites.PYRO_IDLE, walk1: Sprites.PYRO_WALK_1, walk2: Sprites.PYRO_WALK_2, palette: Sprites.PALETTES.pyromancer };
     }
+    if (heroId === 'frostblade') {
+      return { idle: Sprites.WARDEN_IDLE, walk1: Sprites.WARDEN_WALK_1, walk2: Sprites.WARDEN_WALK_2, palette: Sprites.PALETTES.warden };
+    }
+    if (heroId === 'solarius') {
+      return { idle: Sprites.VALKYRIE_IDLE, walk1: Sprites.VALKYRIE_WALK_1, walk2: Sprites.VALKYRIE_WALK_2, palette: Sprites.PALETTES.valkyrie };
+    }
     if (heroId === 'valkyrie') {
       return { idle: Sprites.VALKYRIE_IDLE, walk1: Sprites.VALKYRIE_WALK_1, walk2: Sprites.VALKYRIE_WALK_2, palette: Sprites.PALETTES.valkyrie };
     }
