@@ -1,0 +1,229 @@
+{
+  "hero": "Lord Shinobi",
+  "tier": "Apex",
+  "palette": "LordShinobi_Apex",
+  "palette_colors": [
+    "#14161E",
+    "#262B38",
+    "#3A4456",
+    "#525E75",
+    "#6B1422",
+    "#A82436",
+    "#D93D4E",
+    "#F06A78",
+    "#23262E",
+    "#3C414D",
+    "#5A6273",
+    "#808899",
+    "#B88B68",
+    "#E6C29F",
+    "#DCDCDC",
+    "#D92638",
+    "#1E2024",
+    "#8E8A99",
+    "#C9C4B8",
+    "#2B1B24",
+    "#8F1D14",
+    "#E6481E",
+    "#FF9A1F",
+    "#FFF275",
+    "#162070",
+    "#2438B8",
+    "#4668FF",
+    "#B8DCFF",
+    "#FFFFFF",
+    "#291F1E",
+    "#523E3B",
+    "#7A5E57",
+    "#FF6A1A"
+  ],
+  "fps": 12,
+  "assets": {
+    "normal": {
+      "pxo_file": "lord_shinobi_normal_full.pxo",
+      "frame_size": [
+        96,
+        96
+      ],
+      "total_frames": 27,
+      "layers": [
+        "VFX_Back",
+        "Hair_Back",
+        "Hero_Body",
+        "Weapon_Gunbai",
+        "VFX_Front"
+      ],
+      "pivot": [
+        34,
+        86
+      ],
+      "master_spritesheet": "lord_shinobi_normal_spritesheet.png",
+      "preview_sheet": "lord_shinobi_normal_full_sheet.png",
+      "animations": [
+        {
+          "name": "idle",
+          "from_frame": 0,
+          "to_frame": 5,
+          "frame_count": 6,
+          "sheet_row": 0,
+          "loop": true,
+          "strip_file": "strips/normal_idle.png"
+        },
+        {
+          "name": "move",
+          "from_frame": 6,
+          "to_frame": 13,
+          "frame_count": 8,
+          "sheet_row": 1,
+          "loop": true,
+          "strip_file": "strips/normal_move.png"
+        },
+        {
+          "name": "fire_windup",
+          "from_frame": 14,
+          "to_frame": 16,
+          "frame_count": 3,
+          "sheet_row": 2,
+          "loop": false,
+          "strip_file": "strips/normal_fire_windup.png"
+        },
+        {
+          "name": "fire_breath",
+          "from_frame": 17,
+          "to_frame": 22,
+          "frame_count": 6,
+          "sheet_row": 3,
+          "loop": false,
+          "strip_file": "strips/normal_fire_breath.png"
+        },
+        {
+          "name": "gunbai_block",
+          "from_frame": 23,
+          "to_frame": 26,
+          "frame_count": 4,
+          "sheet_row": 4,
+          "loop": true,
+          "strip_file": "strips/normal_gunbai_block.png"
+        }
+      ]
+    },
+    "q_meteor": {
+      "pxo_file": "lord_shinobi_q_meteor_full.pxo",
+      "frame_size": [
+        128,
+        128
+      ],
+      "total_frames": 32,
+      "layers": [
+        "Ground_Burn",
+        "Hero_Cast",
+        "Meteor_1",
+        "Meteor_2",
+        "Explosion_VFX"
+      ],
+      "pivot": [
+        62,
+        115
+      ],
+      "master_spritesheet": "lord_shinobi_q_meteor_spritesheet.png",
+      "preview_sheet": "lord_shinobi_q_meteor_full_sheet.png",
+      "animations": [
+        {
+          "name": "q_cast",
+          "from_frame": 0,
+          "to_frame": 5,
+          "frame_count": 6,
+          "sheet_row": 0,
+          "loop": false,
+          "strip_file": "strips/q_meteor_q_cast.png"
+        },
+        {
+          "name": "meteor_1_drop",
+          "from_frame": 6,
+          "to_frame": 13,
+          "frame_count": 8,
+          "sheet_row": 1,
+          "loop": false,
+          "strip_file": "strips/q_meteor_meteor_1_drop.png"
+        },
+        {
+          "name": "meteor_2_drop",
+          "from_frame": 14,
+          "to_frame": 21,
+          "frame_count": 8,
+          "sheet_row": 2,
+          "loop": false,
+          "strip_file": "strips/q_meteor_meteor_2_drop.png"
+        },
+        {
+          "name": "impact_burn",
+          "from_frame": 22,
+          "to_frame": 31,
+          "frame_count": 10,
+          "sheet_row": 3,
+          "loop": false,
+          "strip_file": "strips/q_meteor_impact_burn.png"
+        }
+      ]
+    },
+    "titan": {
+      "pxo_file": "lord_shinobi_titan_full.pxo",
+      "frame_size": [
+        128,
+        128
+      ],
+      "total_frames": 26,
+      "layers": [
+        "Aura_Back",
+        "Titan_Skeleton",
+        "Hero_Core",
+        "Titan_Arms_Front",
+        "Aura_Front"
+      ],
+      "pivot": [
+        60,
+        114
+      ],
+      "master_spritesheet": "lord_shinobi_titan_spritesheet.png",
+      "preview_sheet": "lord_shinobi_titan_full_sheet.png",
+      "animations": [
+        {
+          "name": "transform",
+          "from_frame": 0,
+          "to_frame": 7,
+          "frame_count": 8,
+          "sheet_row": 0,
+          "loop": false,
+          "strip_file": "strips/titan_transform.png"
+        },
+        {
+          "name": "titan_idle",
+          "from_frame": 8,
+          "to_frame": 13,
+          "frame_count": 6,
+          "sheet_row": 1,
+          "loop": true,
+          "strip_file": "strips/titan_titan_idle.png"
+        },
+        {
+          "name": "titan_attack",
+          "from_frame": 14,
+          "to_frame": 21,
+          "frame_count": 8,
+          "sheet_row": 2,
+          "loop": false,
+          "strip_file": "strips/titan_titan_attack.png"
+        },
+        {
+          "name": "titan_block",
+          "from_frame": 22,
+          "to_frame": 25,
+          "frame_count": 4,
+          "sheet_row": 3,
+          "loop": true,
+          "strip_file": "strips/titan_titan_block.png"
+        }
+      ]
+    }
+  }
+}

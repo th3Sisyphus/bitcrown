@@ -16,6 +16,19 @@ Bitcrown.Assets = (function () {
     frostblade: { src: 'assets/sprites/frostblade.png', frames: 3 },
     valkyrie: { src: 'assets/sprites/valkyrie.png', frames: 3 },
     solarius: { src: 'assets/sprites/solarius.png', frames: 3 },
+    lord_shinobi: { src: 'assets/sprites/lord_shinobi/strips/normal_idle.png', frames: 6 },
+    lord_shinobi_move: { src: 'assets/sprites/lord_shinobi/strips/normal_move.png', frames: 8 },
+    lord_shinobi_windup: { src: 'assets/sprites/lord_shinobi/strips/normal_fire_windup.png', frames: 3 },
+    lord_shinobi_fire: { src: 'assets/sprites/lord_shinobi/strips/normal_fire_breath.png', frames: 6 },
+    lord_shinobi_block: { src: 'assets/sprites/lord_shinobi/strips/normal_gunbai_block.png', frames: 4 },
+    lord_shinobi_q_cast: { src: 'assets/sprites/lord_shinobi/strips/q_meteor_q_cast.png', frames: 6 },
+    lord_shinobi_met1: { src: 'assets/sprites/lord_shinobi/strips/q_meteor_meteor_1_drop.png', frames: 8 },
+    lord_shinobi_met2: { src: 'assets/sprites/lord_shinobi/strips/q_meteor_meteor_2_drop.png', frames: 8 },
+    lord_shinobi_impact: { src: 'assets/sprites/lord_shinobi/strips/q_meteor_impact_burn.png', frames: 10 },
+    lord_shinobi_transform: { src: 'assets/sprites/lord_shinobi/strips/titan_transform.png', frames: 8 },
+    lord_shinobi_titan_idle: { src: 'assets/sprites/lord_shinobi/strips/titan_titan_idle.png', frames: 6 },
+    lord_shinobi_titan_atk: { src: 'assets/sprites/lord_shinobi/strips/titan_titan_attack.png', frames: 8 },
+    lord_shinobi_titan_blk: { src: 'assets/sprites/lord_shinobi/strips/titan_titan_block.png', frames: 4 },
 
     // 7 Regular Enemies (32x32/frame -> 64x32 PNG: Move 1, Move 2)
     slime: { src: 'assets/sprites/slime.png', frames: 2 },
@@ -44,7 +57,8 @@ Bitcrown.Assets = (function () {
     coin: { src: 'assets/sprites/coin.png', frames: 2 },
     gem: { src: 'assets/sprites/gem.png', frames: 1 },
     crown: { src: 'assets/sprites/crown.png', frames: 1 },
-    skull: { src: 'assets/sprites/skull.png', frames: 1 }
+    skull: { src: 'assets/sprites/skull.png', frames: 1 },
+    almanac_book: { src: 'assets/sprites/almanac_book.png', frames: 1 }
   };
 
   var cache = {};

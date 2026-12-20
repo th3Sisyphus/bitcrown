@@ -23,6 +23,7 @@
     title: 'index.html',
     stage_select: 'stage.html',
     gacha: 'gacha.html',
+    almanac: 'almanac.html',
     game: 'game.html'
   };
 
@@ -35,6 +36,9 @@
     }
     if (phase === 'gacha') {
       return 'gacha';
+    }
+    if (phase === 'almanac') {
+      return 'almanac';
     }
     return 'game';
   }
@@ -53,7 +57,8 @@
       chaosClears: currentState.chaosClears || 0,
       unlockedStage: currentState.unlockedStage || 1,
       clearedStages: currentState.clearedStages || [],
-      lastStageId: World.isStageUnlocked(currentState, currentState.stageId) ? currentState.stageId : 1
+      lastStageId: World.isStageUnlocked(currentState, currentState.stageId) ? currentState.stageId : 1,
+      defeatedEnemies: currentState.defeatedEnemies || {}
     });
   }
 
@@ -74,12 +79,16 @@
     interact: false,
     rally: false,
     gacha: false,
+    almanac: false,
+    tab: false,
     skipDay: false,
     pause: false,
     restart: false,
     confirm: false,
     leftStep: false,
     rightStep: false,
+    upStep: false,
+    downStep: false,
     pick: 0,
     click: null
   };
@@ -92,6 +101,9 @@
     if (
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'Tab' ||
       code === 'Space'
     ) {
       e.preventDefault();
@@ -111,6 +123,12 @@
       queuedActions.leftStep = true;
     } else if (code === 'KeyD' || code === 'ArrowRight') {
       queuedActions.rightStep = true;
+    } else if (code === 'KeyW' || code === 'ArrowUp') {
+      queuedActions.upStep = true;
+    } else if (code === 'KeyS' || code === 'ArrowDown') {
+      queuedActions.downStep = true;
+    } else if (code === 'Tab') {
+      queuedActions.tab = true;
     } else if (code === 'Digit1') {
       queuedActions.pick = 1;
     } else if (code === 'Digit2') {
@@ -128,6 +146,8 @@
       queuedActions.confirm = true;
     } else if (code === 'KeyG') {
       queuedActions.gacha = true;
+    } else if (code === 'KeyB') {
+      queuedActions.almanac = true;
     } else if (code === 'KeyQ' || code === 'ShiftLeft' || code === 'ShiftRight') {
       queuedActions.rally = true;
     } else if (code === 'Enter') {
@@ -324,12 +344,16 @@
       interact: queuedActions.interact,
       rally: queuedActions.rally,
       gacha: queuedActions.gacha,
+      almanac: queuedActions.almanac,
+      tab: queuedActions.tab,
       skipDay: queuedActions.skipDay,
       pause: queuedActions.pause,
       restart: queuedActions.restart,
       confirm: queuedActions.confirm,
       leftStep: queuedActions.leftStep,
       rightStep: queuedActions.rightStep,
+      upStep: queuedActions.upStep,
+      downStep: queuedActions.downStep,
       pick: queuedActions.pick,
       click: queuedActions.click
     };
@@ -337,12 +361,16 @@
     queuedActions.interact = false;
     queuedActions.rally = false;
     queuedActions.gacha = false;
+    queuedActions.almanac = false;
+    queuedActions.tab = false;
     queuedActions.skipDay = false;
     queuedActions.pause = false;
     queuedActions.restart = false;
     queuedActions.confirm = false;
     queuedActions.leftStep = false;
     queuedActions.rightStep = false;
+    queuedActions.upStep = false;
+    queuedActions.downStep = false;
     queuedActions.pick = 0;
     queuedActions.click = null;
 

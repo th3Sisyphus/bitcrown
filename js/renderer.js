@@ -733,6 +733,21 @@ Bitcrown.Renderer = (function () {
     }
   }
 
+  function getEnemySpriteSet(type) {
+    if (type === 'slime') return { f1: Sprites.SLIME_1, f2: Sprites.SLIME_2, palette: Sprites.PALETTES.slime };
+    if (type === 'goblin') return { f1: Sprites.GOBLIN_1, f2: Sprites.GOBLIN_2, palette: Sprites.PALETTES.goblin };
+    if (type === 'garcher') return { f1: Sprites.GARCHER_1, f2: Sprites.GARCHER_2, palette: Sprites.PALETTES.garcher };
+    if (type === 'mage') return { f1: Sprites.MAGE_1, f2: Sprites.MAGE_2, palette: Sprites.PALETTES.mage };
+    if (type === 'skeleton') return { f1: Sprites.SKELETON_1, f2: Sprites.SKELETON_2, palette: Sprites.PALETTES.skeleton };
+    if (type === 'bat') return { f1: Sprites.BAT_1, f2: Sprites.BAT_2, palette: Sprites.PALETTES.bat };
+    if (type === 'sapper') return { f1: Sprites.SAPPER_1, f2: Sprites.SAPPER_2, palette: Sprites.PALETTES.sapper };
+    if (type === 'warlord') return { f1: Sprites.WARLORD_1, f2: Sprites.WARLORD_2, palette: Sprites.PALETTES.warlord };
+    if (type === 'necromancer') return { f1: Sprites.NECRO_1, f2: Sprites.NECRO_2, palette: Sprites.PALETTES.necromancer };
+    if (type === 'wyvern') return { f1: Sprites.WYVERN_1, f2: Sprites.WYVERN_2, palette: Sprites.PALETTES.wyvern };
+    if (type === 'troll') return { f1: Sprites.TROLL_1, f2: Sprites.TROLL_2, palette: Sprites.PALETTES.troll };
+    return null;
+  }
+
   function getHeroSpriteSet(heroId) {
     if (heroId === 'king') {
       return { idle: Sprites.KING_IDLE, walk1: Sprites.KING_WALK_1, walk2: Sprites.KING_WALK_2, palette: Sprites.PALETTES.king };
@@ -755,6 +770,9 @@ Bitcrown.Renderer = (function () {
     if (heroId === 'solarius') {
       return { idle: Sprites.VALKYRIE_IDLE, walk1: Sprites.VALKYRIE_WALK_1, walk2: Sprites.VALKYRIE_WALK_2, palette: Sprites.PALETTES.valkyrie };
     }
+    if (heroId === 'lord_shinobi') {
+      return { idle: Sprites.PYRO_IDLE, walk1: Sprites.PYRO_WALK_1, walk2: Sprites.PYRO_WALK_2, palette: Sprites.PALETTES.pyromancer };
+    }
     if (heroId === 'valkyrie') {
       return { idle: Sprites.VALKYRIE_IDLE, walk1: Sprites.VALKYRIE_WALK_1, walk2: Sprites.VALKYRIE_WALK_2, palette: Sprites.PALETTES.valkyrie };
     }
@@ -775,11 +793,77 @@ Bitcrown.Renderer = (function () {
     var sprite = heroFrame === 0 ? set.idle : (heroFrame === 1 ? set.walk1 : set.walk2);
 
     var flip = king.facing < 0;
-    if (!Assets.drawFrame(ctx, hero.id, heroFrame, sx, CONFIG.GROUND_Y, { flipX: flip, flashWhite: king.hurtFlash > 0 })) {
+    if (hero.id === 'lord_shinobi' && king.shinobi) {
+      var sh = king.shinobi;
+      var shKey = 'lord_shinobi';
+      var shFrame = Math.floor(state.time * 8) % 6;
+      var shScale = 0.65;
+      var shAnchorY = CONFIG.GROUND_Y + 3;
+
+      if (sh.meteorStage === 1) {
+        shKey = 'lord_shinobi_q_cast';
+        shFrame = Math.min(5, Math.floor((0.50 - sh.meteorTimer) * 12));
+        shScale = 0.72;
+        shAnchorY = CONFIG.GROUND_Y + 5;
+      } else if (sh.titanTimer > 0) {
+        shScale = 0.86;
+        shAnchorY = CONFIG.GROUND_Y + 6;
+        if (sh.state === 'transform' && sh.stateTimer > 0) {
+          shKey = 'lord_shinobi_transform';
+          shFrame = Math.min(7, Math.floor((0.67 - sh.stateTimer) * 12));
+        } else if (sh.state === 'titan_atk' && sh.stateTimer > 0) {
+          shKey = 'lord_shinobi_titan_atk';
+          shFrame = Math.min(7, Math.floor((0.57 - sh.stateTimer) * 14));
+        } else if (sh.state === 'titan_blk' && sh.stateTimer > 0) {
+          shKey = 'lord_shinobi_titan_blk';
+          shFrame = Math.min(3, Math.floor((0.42 - sh.stateTimer) * 10));
+        } else {
+          shKey = 'lord_shinobi_titan_idle';
+          shFrame = Math.floor(state.time * 8) % 6;
+        }
+      } else {
+        if (sh.state === 'fire' && sh.stateTimer > 0) {
+          shKey = 'lord_shinobi_fire';
+          shFrame = Math.min(5, Math.floor((0.50 - sh.stateTimer) * 12));
+        } else if (sh.state === 'block' && sh.stateTimer > 0) {
+          shKey = 'lord_shinobi_block';
+          shFrame = Math.min(3, Math.floor((0.42 - sh.stateTimer) * 10));
+        } else if (king.animTime > 0) {
+          shKey = 'lord_shinobi_move';
+          shFrame = Math.floor(king.animTime * 1.4) % 8;
+        }
+      }
+
+      if (!Assets.drawFrame(ctx, shKey, shFrame, sx, shAnchorY, { flipX: flip, scale: shScale, flashWhite: king.hurtFlash > 0 })) {
+        Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
+      }
+
+      // Draw Twin Meteor animated overlays at meteor target position
+      if (sh.meteorStage >= 2 && sh.meteorStage <= 4) {
+        var msx = worldToScreenX(sh.meteorX, camX);
+        var mFlip = sh.meteorFacing < 0;
+        var mKey = sh.meteorStage === 2 ? 'lord_shinobi_met1' : sh.meteorStage === 3 ? 'lord_shinobi_met2' : 'lord_shinobi_impact';
+        var mMax = sh.meteorStage === 4 ? 10 : 8;
+        var mDur = sh.meteorStage === 4 ? 0.83 : 0.58;
+        var mFrame = Math.min(mMax - 1, Math.floor(((mDur - sh.meteorTimer) / mDur) * mMax));
+        Assets.drawFrame(ctx, mKey, mFrame, msx - sh.meteorFacing * 10, CONFIG.GROUND_Y + 6, { flipX: mFlip, scale: 1.0 });
+      }
+
+      // Ongoing AOE Burn flames on scorched ground crater
+      if (sh.burnZoneTimer > 0 && Vfx) {
+        var bCenter = worldToScreenX(sh.burnZoneX, camX);
+        for (var bf = -2; bf <= 2; bf++) {
+          var bfx = bCenter + bf * 14;
+          if (bfx >= -10 && bfx <= CONFIG.WIDTH + 10) {
+            Vfx.drawFlame(ctx, bfx, CONFIG.GROUND_Y, state.time + bf * 0.35, 1);
+          }
+        }
+      }
+    } else if (!Assets.drawFrame(ctx, hero.id, heroFrame, sx, CONFIG.GROUND_Y, { flipX: flip, flashWhite: king.hurtFlash > 0 })) {
       Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
     }
 
-    if (hero.shieldBlock) {
+    if (hero.shieldBlock && hero.id !== 'lord_shinobi') {
       ctx.fillStyle = '#9db4ff';
       ctx.fillRect(sx + king.facing * 6, CONFIG.GROUND_Y - 11, 1, 5);
     }
@@ -2027,12 +2111,13 @@ Bitcrown.Renderer = (function () {
 
     var uiHelpers = {
       getHeroSpriteSet: getHeroSpriteSet,
+      getEnemySpriteSet: getEnemySpriteSet,
       drawActiveCards: drawActiveCards,
       countOffscreenEnemies: countOffscreenEnemies,
       drawScaledCrown: drawScaledCrown
     };
 
-    if (state.phase !== 'title' && state.phase !== 'stage_select' && state.phase !== 'gacha') {
+    if (state.phase !== 'title' && state.phase !== 'stage_select' && state.phase !== 'gacha' && state.phase !== 'almanac') {
       if (UI) {
         UI.drawHUD(ctx, state, camX, uiHelpers);
       } else {
@@ -2046,6 +2131,8 @@ Bitcrown.Renderer = (function () {
         UI.drawStageSelectScreen(ctx, state);
       } else if (state.phase === 'gacha') {
         UI.drawGachaScreen(ctx, state, uiHelpers);
+      } else if (state.phase === 'almanac') {
+        UI.drawAlmanacScreen(ctx, state, uiHelpers);
       } else if (state.phase === 'card_select') {
         drawCardSelectOverlay(ctx, state);
       } else if (state.paused) {

@@ -37,7 +37,8 @@ Bitcrown.Game = (function () {
       chaosClears: state.chaosClears || 0,
       unlockedStage: state.unlockedStage || 1,
       clearedStages: state.clearedStages || [],
-      lastStageId: World.isStageUnlocked(state, state.stageId) ? state.stageId : 1
+      lastStageId: World.isStageUnlocked(state, state.stageId) ? state.stageId : 1,
+      defeatedEnemies: state.defeatedEnemies || {}
     });
   }
 
@@ -610,6 +611,11 @@ Bitcrown.Game = (function () {
       }
       state.kills += 1;
       state.score += enemy.score;
+      if (!state.defeatedEnemies) {
+        state.defeatedEnemies = {};
+      }
+      state.defeatedEnemies[enemy.type] = (state.defeatedEnemies[enemy.type] || 0) + 1;
+      persistMeta(state);
 
       var drop = enemy.drop;
       var hero = World.getHero(state);
@@ -706,21 +712,56 @@ Bitcrown.Game = (function () {
       king.hurtFlash = Math.max(0, king.hurtFlash - dt);
     }
 
-    // Hero personal auto-weapon (Ranger bow, Pyro fire staff, Valkyrie spear)
+    // Hero personal auto-weapon (Ranger bow, Pyro fire staff, Valkyrie spear, Lord Shinobi Fire Breath / 4-Arm Slash)
+    if (hero.id === 'lord_shinobi' && king.shinobi) {
+      updateLordShinobiState(state, hero, dt);
+    }
+
     if (hero.autoWeapon) {
       var w = hero.autoWeapon;
       if (king.bowTimer > 0) {
         king.bowTimer = Math.max(0, king.bowTimer - dt);
       }
       if (king.bowTimer <= 0 && state.enemies.length > 0) {
-        var autoTarget = findNearestEnemy(state, king.x, w.range, 0, w.allowFlying);
+        var isTitan = hero.id === 'lord_shinobi' && king.shinobi && king.shinobi.titanTimer > 0;
+        var aRange = isTitan ? 78 : w.range;
+        var autoTarget = findNearestEnemy(state, king.x, aRange, 0, w.allowFlying);
         if (autoTarget) {
-          king.bowTimer = w.interval;
+          king.bowTimer = isTitan ? 0.72 : w.interval;
           var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
           var oilStacks = World.getCardStacks(state, 'blazing_oil');
           var starMult = getStarMult(state, hero);
-          var wDmg = Math.round(w.damage * keenMult * starMult * (World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1));
-          fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow));
+          var glassMult = World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1;
+          var wDmg = Math.round(w.damage * keenMult * starMult * glassMult);
+          if (hero.id === 'lord_shinobi' && king.shinobi) {
+            king.facing = autoTarget.x >= king.x ? 1 : -1;
+            if (isTitan) {
+              // 4-Arm Energy Slash AOE!
+              king.shinobi.state = 'titan_atk';
+              king.shinobi.stateTimer = 0.57;
+              playSfx('skill_smite', 0.85);
+              state.camera.shake = Math.max(state.camera.shake, 1.8);
+              spawnParticles(state, king.x + king.facing * 26, CONFIG.GROUND_Y - 14, '#4668ff', 10, 65, 90);
+              var sDmg = Math.round(wDmg * 1.45);
+              var tSnap = state.enemies.slice();
+              for (var ti = 0; ti < tSnap.length; ti++) {
+                var te = tSnap[ti];
+                var tdx = (te.x - king.x) * king.facing;
+                if (tdx >= -10 && tdx <= 78) {
+                  applyDamageToEnemy(state, te, sDmg, { ignoreResist: true, burn: true });
+                }
+              }
+            } else {
+              // Normal Mode: Fire Breath projectile + animation
+              if (king.shinobi.meteorStage === 0) {
+                king.shinobi.state = 'fire';
+                king.shinobi.stateTimer = 0.5;
+              }
+              fireArrowAt(state, king.x + king.facing * 6, CONFIG.GROUND_Y - 14, autoTarget, wDmg, w.speed, true, true, false);
+            }
+          } else {
+            fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow));
+          }
         }
       }
     }
@@ -945,6 +986,127 @@ Bitcrown.Game = (function () {
         if (sWall.type === 'wall' && sWall.built && sWall.hp < sWall.maxHp) {
           sWall.hp = Math.min(sWall.maxHp, sWall.hp + 35);
           addFloatingText(state, sWall.x, CONFIG.GROUND_Y - 34, '+35 HP', '#8ff073');
+        }
+      }
+    } else if (hero.id === 'lord_shinobi') {
+      if (!state.king.shinobi) {
+        state.king.shinobi = {
+          titanTimer: 0, state: 'idle', stateTimer: 0,
+          meteorStage: 0, meteorTimer: 0, meteorX: 0, meteorFacing: 1,
+          burnZoneTimer: 0, burnZoneX: 0, burnZoneTick: 0, powerMult: 1
+        };
+      }
+      var sh = state.king.shinobi;
+      sh.meteorStage = 1; // 1=q_cast -> 2=drop1 -> 3=drop2 -> 4=impact+transform
+      sh.meteorTimer = 0.50;
+      sh.meteorFacing = state.king.facing;
+      sh.meteorX = state.king.x + state.king.facing * 64;
+      sh.state = 'q_cast';
+      sh.stateTimer = 0.50;
+      sh.powerMult = powerMult;
+      state.rally.activeTimer = Math.round(hero.skillDuration * 10) / 10;
+      playSfx('skill_smite');
+      spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 12, '#4668ff', 14, 60, 80);
+      addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 34, 'TWIN METEOR!', '#ff4d2e');
+      state.camera.shake = Math.max(state.camera.shake, 2.6);
+    }
+  }
+
+  function updateLordShinobiState(state, hero, dt) {
+    var king = state.king;
+    var sh = king.shinobi;
+    if (!sh) {
+      return;
+    }
+    if (sh.stateTimer > 0) {
+      sh.stateTimer = Math.max(0, sh.stateTimer - dt);
+      if (sh.stateTimer === 0 && sh.meteorStage === 0) {
+        sh.state = 'idle';
+      }
+    }
+    if (sh.titanTimer > 0) {
+      sh.titanTimer = Math.max(0, sh.titanTimer - dt);
+      if (sh.titanTimer === 0) {
+        addFloatingText(state, king.x, CONFIG.GROUND_Y - 30, 'AURA FADED', '#b8dcff');
+      }
+    }
+
+    // Ongoing AOE Burn crater damage from Twin Meteor impact
+    if (sh.burnZoneTimer > 0) {
+      sh.burnZoneTimer = Math.max(0, sh.burnZoneTimer - dt);
+      sh.burnZoneTick += dt;
+      if (sh.burnZoneTick >= 0.75) {
+        sh.burnZoneTick = 0;
+        var bDmg = Math.round(12 * (sh.powerMult || 1));
+        var bSnap = state.enemies.slice();
+        for (var bi = 0; bi < bSnap.length; bi++) {
+          var be = bSnap[bi];
+          if (Math.abs(be.x - sh.burnZoneX) <= 58) {
+            applyDamageToEnemy(state, be, bDmg, { ignoreResist: true, burn: true });
+          }
+        }
+        spawnParticles(state, sh.burnZoneX + (Math.random() - 0.5) * 44, CONFIG.GROUND_Y - 3, '#ff9a1f', 4, 28, 70);
+      }
+    }
+
+    // Twin Meteor Q sequence progression
+    if (sh.meteorStage > 0) {
+      sh.meteorTimer = Math.max(0, sh.meteorTimer - dt);
+      if (sh.meteorTimer <= 0) {
+        if (sh.meteorStage === 1) {
+          // Stage 2: Meteor 1 dropping!
+          sh.meteorStage = 2;
+          sh.meteorTimer = 0.58;
+          playSfx('catapult_launch');
+          addFloatingText(state, sh.meteorX, CONFIG.GROUND_Y - 48, 'METEOR I!', '#ff9a1f');
+        } else if (sh.meteorStage === 2) {
+          // Meteor 1 impact -> start Stage 3: Meteor 2 dropping!
+          playSfx('boulder_impact');
+          spawnVfx(state, 'fire_burst', sh.meteorX, CONFIG.GROUND_Y - 6, { scale: 1.6 });
+          spawnParticles(state, sh.meteorX, CONFIG.GROUND_Y - 4, '#ff6a1a', 16, 80, 150);
+          state.camera.shake = Math.max(state.camera.shake, 4.0);
+          var m1Dmg = Math.round(65 * (sh.powerMult || 1));
+          var snap1 = state.enemies.slice();
+          for (var i1 = 0; i1 < snap1.length; i1++) {
+            var e1 = snap1[i1];
+            if (Math.abs(e1.x - sh.meteorX) <= 60) {
+              applyDamageToEnemy(state, e1, m1Dmg, { ignoreResist: true, burn: true });
+            }
+          }
+          sh.meteorStage = 3;
+          sh.meteorTimer = 0.58;
+          addFloatingText(state, sh.meteorX, CONFIG.GROUND_Y - 56, 'METEOR II!', '#fff275');
+        } else if (sh.meteorStage === 3) {
+          // Meteor 2 collision -> HUGE AOE + Burn Zone + Transform into Titan's Aura!
+          playSfx('boulder_impact');
+          playSfx('sapper_explode', 0.8);
+          spawnVfx(state, 'flame_pillar', sh.meteorX, CONFIG.GROUND_Y, { scale: 2.0 });
+          spawnVfx(state, 'fire_burst', sh.meteorX, CONFIG.GROUND_Y - 12, { scale: 2.2 });
+          spawnParticles(state, sh.meteorX, CONFIG.GROUND_Y - 8, '#fff275', 24, 100, 140);
+          spawnParticles(state, sh.meteorX, CONFIG.GROUND_Y - 6, '#e6481e', 18, 90, 160);
+          state.camera.shake = Math.max(state.camera.shake, 6.0);
+          var m2Dmg = Math.round(95 * (sh.powerMult || 1));
+          var snap2 = state.enemies.slice();
+          for (var i2 = 0; i2 < snap2.length; i2++) {
+            var e2 = snap2[i2];
+            if (Math.abs(e2.x - sh.meteorX) <= 78) {
+              e2.stunTimer = Math.max(e2.stunTimer || 0, 2.0);
+              applyDamageToEnemy(state, e2, m2Dmg, { ignoreResist: true, burn: true });
+            }
+          }
+          sh.burnZoneX = sh.meteorX;
+          sh.burnZoneTimer = 5.0;
+          sh.burnZoneTick = 0;
+          sh.meteorStage = 4;
+          sh.meteorTimer = 0.83; // 10-frame impact_burn animation
+          // Transform into Titan's Aura Form!
+          sh.titanTimer = hero.skillDuration || 12;
+          sh.state = 'transform';
+          sh.stateTimer = 0.67;
+          spawnParticles(state, king.x, CONFIG.GROUND_Y - 16, '#4668ff', 22, 80, 90);
+          addFloatingText(state, king.x, CONFIG.GROUND_Y - 38, "TITAN'S AURA!", '#4668ff');
+        } else if (sh.meteorStage === 4) {
+          sh.meteorStage = 0;
         }
       }
     }
@@ -1377,7 +1539,11 @@ Bitcrown.Game = (function () {
         if (hero.shieldBlock && facingProj) {
           playSfx('shield_block');
           spawnParticles(state, state.king.x + state.king.facing * 6, p.y, '#dfe6f2', 7, 45, 110);
-          addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, 'BLOCKED!', '#9db4ff');
+          addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, hero.id === 'lord_shinobi' ? 'GUNBAI BLOCK!' : 'BLOCKED!', hero.id === 'lord_shinobi' ? '#ff9a1f' : '#9db4ff');
+          if (hero.id === 'lord_shinobi' && state.king.shinobi) {
+            state.king.shinobi.state = state.king.shinobi.titanTimer > 0 ? 'titan_blk' : 'block';
+            state.king.shinobi.stateTimer = 0.42;
+          }
           removed = true;
         } else {
           var died = hitKingWithHazard(state, p.x);
@@ -1690,6 +1856,12 @@ Bitcrown.Game = (function () {
       playSfx('ui_confirm');
       return;
     }
+    if (input.almanac) {
+      state.phase = 'almanac';
+      state.gacha.message = '';
+      playSfx('ui_confirm');
+      return;
+    }
 
     if (input.click) {
       var cx = input.click.x;
@@ -1727,15 +1899,21 @@ Bitcrown.Game = (function () {
           return;
         }
       }
-      // Action buttons row (y: 129..147)
+      // Action buttons row (y: 129..147): PLAY (28..112), GACHA (118..202), ALMANAC (208..292)
       if (cy >= 127 && cy <= 149) {
-        if (cx >= 164 && cx <= 256) {
+        if (cx >= 208 && cx <= 292) {
+          state.phase = 'almanac';
+          state.gacha.message = '';
+          playSfx('ui_confirm');
+          return;
+        }
+        if (cx >= 118 && cx <= 202) {
           state.phase = 'gacha';
           state.gacha.message = '';
           playSfx('ui_confirm');
           return;
         }
-        if (cx >= 64 && cx <= 156) {
+        if (cx >= 28 && cx <= 112) {
           if (World.isHeroUnlocked(state, state.heroId)) {
             if (!World.isStageUnlocked(state, state.stageId)) {
               state.stageId = state.unlockedStage || 1;
@@ -1786,6 +1964,12 @@ Bitcrown.Game = (function () {
 
     if (input.gacha) {
       state.phase = 'gacha';
+      state.gacha.message = '';
+      playSfx('ui_confirm');
+      return;
+    }
+    if (input.almanac) {
+      state.phase = 'almanac';
       state.gacha.message = '';
       playSfx('ui_confirm');
       return;
@@ -1928,6 +2112,100 @@ Bitcrown.Game = (function () {
     }
   }
 
+  function getAlmanacList(tab) {
+    if (tab === 'enemy') {
+      return CONFIG.ENEMY_ORDER || [];
+    }
+    if (tab === 'boss') {
+      return CONFIG.BOSS_ORDER || [];
+    }
+    return CONFIG.HERO_ORDER || [];
+  }
+
+  function handleAlmanacInput(state, input) {
+    if (!state.almanac) {
+      state.almanac = { tab: 'hero', selectedIndex: 0 };
+    }
+    var tabs = ['hero', 'enemy', 'boss'];
+    var list = getAlmanacList(state.almanac.tab);
+    var count = list.length;
+
+    if (input.almanac || input.pause) {
+      state.phase = 'title';
+      playSfx('ui_click');
+      return;
+    }
+
+    if (input.tab || input.rally) {
+      var ti = tabs.indexOf(state.almanac.tab);
+      state.almanac.tab = tabs[(ti + 1) % tabs.length];
+      state.almanac.selectedIndex = 0;
+      playSfx('ui_click');
+      return;
+    }
+
+    if (count > 0) {
+      var idx = Math.max(0, Math.min(count - 1, state.almanac.selectedIndex || 0));
+      if (input.leftStep) {
+        state.almanac.selectedIndex = (idx + count - 1) % count;
+        playSfx('ui_click');
+      } else if (input.rightStep) {
+        state.almanac.selectedIndex = (idx + 1) % count;
+        playSfx('ui_click');
+      } else if (input.upStep) {
+        state.almanac.selectedIndex = idx >= 3 ? idx - 3 : idx;
+        playSfx('ui_click');
+      } else if (input.downStep) {
+        state.almanac.selectedIndex = idx + 3 < count ? idx + 3 : count - 1;
+        playSfx('ui_click');
+      }
+    }
+
+    if (input.click) {
+      var cx = input.click.x;
+      var cy = input.click.y;
+      // Top-left [ESC] BACK button (x: 4..50, y: 2..15)
+      if (cx >= 4 && cx <= 52 && cy >= 2 && cy <= 16) {
+        state.phase = 'title';
+        playSfx('ui_click');
+        return;
+      }
+      // 3 Right-side Bookmark Ribbon Tabs (x: 280..319)
+      if (cx >= 280 && cx <= 319) {
+        if (cy >= 24 && cy <= 56) {
+          state.almanac.tab = 'hero';
+          state.almanac.selectedIndex = 0;
+          playSfx('ui_click');
+          return;
+        }
+        if (cy >= 60 && cy <= 92) {
+          state.almanac.tab = 'enemy';
+          state.almanac.selectedIndex = 0;
+          playSfx('ui_click');
+          return;
+        }
+        if (cy >= 96 && cy <= 128) {
+          state.almanac.tab = 'boss';
+          state.almanac.selectedIndex = 0;
+          playSfx('ui_click');
+          return;
+        }
+      }
+      // Left-page 3x4 index grid cards (x0=27, y0=36, cell 36x27, gap 4x3)
+      for (var i = 0; i < count; i++) {
+        var col = i % 3;
+        var row = Math.floor(i / 3);
+        var gx = 27 + col * 40;
+        var gy = 36 + row * 30;
+        if (cx >= gx && cx <= gx + 36 && cy >= gy && cy <= gy + 27) {
+          state.almanac.selectedIndex = i;
+          playSfx('ui_click');
+          return;
+        }
+      }
+    }
+  }
+
   function handleCardSelectInput(state, input) {
     var count = state.cardChoices.length;
     if (count === 0) {
@@ -1985,6 +2263,11 @@ Bitcrown.Game = (function () {
 
     if (state.phase === 'gacha') {
       handleGachaInput(state, input, dt);
+      return;
+    }
+
+    if (state.phase === 'almanac') {
+      handleAlmanacInput(state, input);
       return;
     }
 

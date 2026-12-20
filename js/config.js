@@ -46,11 +46,37 @@ Bitcrown.CONFIG = {
       rare: '#70a1ff',
       epic: '#c56cf0',
       legend: '#ffd24a',
-      mythical: '#ff2e93'
+      mythical: '#ff2e93',
+      apex: '#ff4d2e'
     }
   },
 
-  HERO_ORDER: ['squire', 'king', 'warden', 'alchemist', 'ranger', 'pyromancer', 'frostblade', 'valkyrie', 'solarius'],
+  HERO_ORDER: ['squire', 'king', 'warden', 'alchemist', 'ranger', 'pyromancer', 'frostblade', 'valkyrie', 'solarius', 'lord_shinobi'],
+  ENEMY_ORDER: ['slime', 'goblin', 'skeleton', 'bat', 'sapper', 'garcher', 'mage'],
+  BOSS_ORDER: ['warlord', 'necromancer', 'troll', 'wyvern'],
+  ALMANAC_LORE: {
+    squire: 'LOYAL MILITIA RECRUIT. RELIABLE ON THE FRONT LINE.',
+    king: 'RULER OF BITCROWN. INSPIRES TOWERS AND CATAPULTS.',
+    warden: 'STEEL PALADIN WHO BLOCKS SHOTS AND REPAIRS WALLS.',
+    alchemist: 'BREWS GOLD BOMBS AND HEALS THE KEEP AT DAWN.',
+    ranger: 'SWIFT ARCHER WITH AUTO-BOW AND FLAMING ARROW RAIN.',
+    pyromancer: 'FLAME MAGE WHO BURNS FOES AND CALLS METEORS.',
+    frostblade: 'ICE KNIGHT WHO CHILLS AND SHATTERS ADVANCING HORDES.',
+    valkyrie: 'DIVINE CHAMPION WIELDING SPEAR AND SKY LIGHTNING.',
+    solarius: 'MYTHICAL ARCHON OF SOLAR FLAME AND RADIANT NOVA.',
+    lord_shinobi: 'APEX WARLORD. GUNBAI GUARD, TWIN METEOR & TITAN AURA.',
+    slime: 'OOZING FOREST BLOB. WEAK ALONE, DANGEROUS IN PACKS.',
+    goblin: 'GREEDY RAIDER THAT RUSHES WALLS IN LARGE NUMBERS.',
+    skeleton: 'ARMORED UNDEAD WITH 45% RESISTANCE TO ARROWS.',
+    bat: 'FAST FLYING PEST THAT SKIPS WALLS TOWARD THE KEEP.',
+    sapper: 'DEMOLITION GOBLIN CARRYING AN EXPLOSIVE KEGBOMB.',
+    garcher: 'RANGED GOBLIN SNIPER FIRING DARK ARROWS FROM AFAR.',
+    mage: 'ARCANE CASTER LOBBING FIREBALLS OVER YOUR WALLS.',
+    warlord: 'BRUTAL GOBLIN CHIEFTAIN WHO SUMMONS RAIDING ESCORTS.',
+    necromancer: 'DREAD LICH FIRING VOID ORBS AND RAISING SKELETONS.',
+    troll: 'COLOSSAL SIEGE BEAST WITH MASSIVE HP AND CRUSHING BLOWS.',
+    wyvern: 'AIRBORNE DRAGON BREATHING FIRE DIRECTLY ON THE KEEP.'
+  },
   HEROES: {
     squire: {
       id: 'squire',
@@ -240,6 +266,27 @@ Bitcrown.CONFIG = {
       autoWeapon: { type: 'solar', damage: 22, interval: 0.85, range: 118, speed: 240, fire: true, burn: true, allowFlying: true },
       skillCooldown: 18,
       skillDuration: 0
+    },
+    lord_shinobi: {
+      id: 'lord_shinobi',
+      label: 'LORD SHINOBI',
+      rarity: 'apex',
+      weight: 2,
+      role: 'WARLORD',
+      skillName: 'METEOR',
+      summary: 'FIRE | GUNBAI | 2X METEOR',
+      speed: 96,
+      startCoinsBonus: 4,
+      keepHpBonus: 30,
+      repairDiscount: 0,
+      shieldBlock: true,
+      inspireRadius: 0,
+      inspireMult: 1,
+      bonusDropChance: 0,
+      dawnKeepHealBonus: 0,
+      autoWeapon: { type: 'fire', damage: 24, interval: 0.82, range: 112, speed: 210, fire: true, burn: true, allowFlying: true },
+      skillCooldown: 20,
+      skillDuration: 12
     }
   },
 

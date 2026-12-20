@@ -176,7 +176,7 @@ Bitcrown.UI = (function () {
     ctx.closePath();
     ctx.clip();
 
-    if (!Assets.drawFrame(ctx, heroId, 0, cx, cy + 9, { scale: 1 })) {
+    if (!Assets.drawFrame(ctx, heroId, 0, cx, cy + (heroId === 'lord_shinobi' ? 14 : 9), { scale: heroId === 'lord_shinobi' ? 0.65 : 1 })) {
       var set = getHeroSpriteSet(heroId);
       Sprites.drawSprite(ctx, set.idle, set.palette, cx - 6, cy - 8, false, false);
     }
@@ -665,7 +665,7 @@ Bitcrown.UI = (function () {
       'rgba(10, 14, 28, 0.80)'
     );
     var hSet = helpers.getHeroSpriteSet(curHero.id);
-    if (!Assets.drawFrame(ctx, curHero.id, 0, 110, 92, { scale: 1.35, silhouette: !unlocked })) {
+    if (!Assets.drawFrame(ctx, curHero.id, 0, 110, curHero.id === 'lord_shinobi' ? 96 : 92, { scale: curHero.id === 'lord_shinobi' ? 0.80 : 1.35, silhouette: !unlocked })) {
       Sprites.drawScaledSprite(ctx, hSet.idle, hSet.palette, 99, 68, 2, false, unlocked ? null : '#1d2238');
     }
     Sprites.drawText(ctx, curHero.label, 128, 71, unlocked ? '#ffffff' : '#8992b5', 'left', 1, '#090b14');
@@ -701,15 +701,15 @@ Bitcrown.UI = (function () {
       );
     }
 
-    // Animated pointer chevron + primary action buttons (y: 129..147)
+    // Animated pointer chevron + 3 primary action buttons (y: 129..147)
     var pointerShift = Math.floor(state.time * 4) % 2 === 0 ? 0 : 2;
-    Sprites.drawText(ctx, '>', 55 + pointerShift, 136, '#ffd24a', 'center', 1, '#1a0e0a');
+    Sprites.drawText(ctx, '>', 20 + pointerShift, 136, '#ffd24a', 'center', 1, '#1a0e0a');
 
     drawChiseledButton(
       ctx,
-      64,
+      28,
       129,
-      92,
+      84,
       18,
       unlocked ? 'PLAY / STAGES' : 'HERO LOCKED',
       unlocked ? '#256132' : '#4f202a',
@@ -720,7 +720,9 @@ Bitcrown.UI = (function () {
 
     var readyGacha = state.gems >= CONFIG.GACHA.PULL_COST;
     var gHi = readyGacha && Math.floor(state.time * 4) % 2 === 0 ? '#ffe66d' : '#64f4ff';
-    drawChiseledButton(ctx, 164, 129, 92, 18, 'G: GACHA', '#144459', gHi, '#0a222e', '#e0ffff');
+    drawChiseledButton(ctx, 118, 129, 84, 18, 'G: GACHA', '#144459', gHi, '#0a222e', '#e0ffff');
+
+    drawChiseledButton(ctx, 208, 129, 84, 18, 'B: ALMANAC', '#523218', '#ffd24a', '#26160a', '#fff2c2');
 
     if (state.gacha.message) {
       Sprites.drawText(ctx, state.gacha.message, cx, 152, '#ff6b6b', 'center', 1, '#090b14');
@@ -940,7 +942,7 @@ Bitcrown.UI = (function () {
       var rh = result.hero;
       var rr = colors[rh.rarity] || '#ffd24a';
       var rSet = helpers.getHeroSpriteSet(rh.id);
-      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 34, boxY + 58, { scale: 1.8 })) {
+      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 34, rh.id === 'lord_shinobi' ? (boxY + 66) : (boxY + 58), { scale: rh.id === 'lord_shinobi' ? 1.05 : 1.8 })) {
         Sprites.drawScaledSprite(ctx, rSet.idle, rSet.palette, boxX + 22, boxY + 24, 2, false, null);
       }
       Sprites.drawText(ctx, rh.rarity.toUpperCase() + '  *' + result.newStars, boxX + 68, boxY + 14, rr, 'left', 1);
@@ -954,7 +956,7 @@ Bitcrown.UI = (function () {
     } else {
       Sprites.drawSprite(ctx, Sprites.ICON_GEM, Sprites.PALETTES.gem, cx - 3, boxY + 16, false, false);
       Sprites.drawText(ctx, 'COST: ' + gCfg.PULL_COST + ' GEMS', cx, boxY + 32, '#e0ffff', 'center', 1);
-      Sprites.drawText(ctx, 'R69% E21% L7% MYTH 3%', cx, boxY + 46, '#c7cfe8', 'center', 1);
+      Sprites.drawText(ctx, 'R68 E20 L7 M3 A2%', cx, boxY + 46, '#c7cfe8', 'center', 1);
       Sprites.drawText(ctx, 'PITY GUARANTEES EPIC+ AT 5', cx, boxY + 58, '#ffd24a', 'center', 1);
     }
 
@@ -978,8 +980,8 @@ Bitcrown.UI = (function () {
     );
     drawChiseledButton(ctx, 176, 132, 102, 16, 'G/ESC: BACK', '#2a304f', '#9db4ff', '#161a2e', '#e6e2d3');
 
-    // Bottom hero roster pips (centered for 9 heroes)
-    var rx = 88;
+    // Bottom hero roster pips (centered for 10 heroes)
+    var rx = 80;
     for (var i = 0; i < CONFIG.HERO_ORDER.length; i++) {
       var hid = CONFIG.HERO_ORDER[i];
       var hObj = CONFIG.HEROES[hid];
@@ -1175,6 +1177,285 @@ Bitcrown.UI = (function () {
     Vfx.drawScreen(ctx, state);
   }
 
+  // === MENU 7: ROYAL ALMANAC (OPEN GRIMOIRE BOOK + RIGHT BOOKMARK NAVBAR) ===
+  function wrapAlmanacText(text, maxChars) {
+    var words = String(text || '').split(' ');
+    var lines = [];
+    var line = '';
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!line) {
+        line = w;
+      } else if (line.length + 1 + w.length <= maxChars) {
+        line += ' ' + w;
+      } else {
+        lines.push(line);
+        line = w;
+      }
+    }
+    if (line) {
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  function drawAlmanacEntitySprite(ctx, tab, id, cx, bottomY, scaleMult, locked, animFrame, helpers) {
+    var s = scaleMult || 1;
+    if (tab === 'hero') {
+      var hScale = (id === 'lord_shinobi' ? 0.56 : 1.0) * s;
+      var yOff = (id === 'lord_shinobi' ? 3 * s : 0);
+      if (!Assets.drawFrame(ctx, id, locked ? 0 : animFrame, cx, bottomY + yOff, { scale: hScale, silhouette: locked })) {
+        var hSet = helpers.getHeroSpriteSet(id);
+        var spr = locked ? hSet.idle : (animFrame % 2 === 0 ? hSet.idle : hSet.walk1);
+        var sc = Math.max(1, Math.round(s));
+        Sprites.drawScaledSprite(ctx, spr, hSet.palette, Math.round(cx - 6 * sc), Math.round(bottomY - 16 * sc), sc, false, locked ? '#16121c' : null);
+      }
+      return;
+    }
+
+    var spec = CONFIG.ENEMIES[id];
+    var isBig = spec && spec.boss;
+    var isGiant = id === 'troll' || id === 'wyvern';
+    var eScale = (isGiant ? 0.56 : (isBig ? 0.72 : 1.0)) * s;
+    if (!Assets.drawFrame(ctx, id, locked ? 0 : (animFrame % 2), cx, bottomY, { scale: eScale, silhouette: locked })) {
+      if (helpers.getEnemySpriteSet) {
+        var eSet = helpers.getEnemySpriteSet(id);
+        if (eSet) {
+          var espr = locked ? eSet.f1 : (animFrame % 2 === 0 ? eSet.f1 : eSet.f2);
+          var esc = Math.max(1, Math.round(s * (isBig ? 0.75 : 1)));
+          var ew = espr[0] ? espr[0].length * esc : 12;
+          var eh = espr.length * esc;
+          Sprites.drawScaledSprite(ctx, espr, eSet.palette, Math.round(cx - ew / 2), Math.round(bottomY - eh), esc, false, locked ? '#16121c' : null);
+        }
+      }
+    }
+  }
+
+  function drawAlmanacBookmark(ctx, x, y, w, h, label, fill, trim, active) {
+    var bx = active ? x + 2 : x;
+    var bw = active ? w + 4 : w;
+    // Drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(bx + 2, y + 2, bw, h);
+    // Dark outline
+    ctx.fillStyle = '#160d18';
+    ctx.fillRect(bx, y, bw, h);
+    // Ribbon fill
+    ctx.fillStyle = fill;
+    ctx.fillRect(bx, y + 1, bw - 1, h - 2);
+    // Swallowtail notch on right end
+    ctx.fillStyle = '#160d18';
+    ctx.fillRect(bx + bw - 3, y + Math.floor(h / 2) - 2, 3, 5);
+    ctx.fillStyle = 'rgba(10, 12, 24, 0.72)';
+    ctx.fillRect(bx + bw - 2, y + Math.floor(h / 2) - 1, 2, 3);
+    // Top & bottom trim
+    ctx.fillStyle = trim;
+    ctx.fillRect(bx, y + 1, bw - 2, 1);
+    ctx.fillRect(bx, y + h - 2, bw - 2, 1);
+    if (active) {
+      ctx.fillStyle = '#fff5b8';
+      ctx.fillRect(bx + 1, y + 3, 2, h - 6);
+    }
+    Sprites.drawText(ctx, label, bx + Math.floor((bw - 3) / 2), y + Math.floor((h - 5) / 2), active ? '#ffffff' : '#d6cce0', 'center', 1, '#160d18');
+  }
+
+  function drawAlmanacScreen(ctx, state, helpers) {
+    var alm = state.almanac || { tab: 'hero', selectedIndex: 0 };
+    var tab = alm.tab || 'hero';
+    var heroOrder = CONFIG.HERO_ORDER || [];
+    var enemyOrder = CONFIG.ENEMY_ORDER || [];
+    var bossOrder = CONFIG.BOSS_ORDER || [];
+    var colors = CONFIG.GACHA.RARITY_COLORS;
+
+    // Dimmed atmospheric backdrop
+    ctx.fillStyle = 'rgba(10, 8, 18, 0.78)';
+    ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+    // Draw 3 Right-Side Bookmark Ribbon Tabs behind/overlapping right book edge
+    drawAlmanacBookmark(ctx, 282, 26, 29, 28, 'HERO', tab === 'hero' ? '#2c5aa0' : '#1e2c4d', tab === 'hero' ? '#ffd24a' : '#5b7bb5', tab === 'hero');
+    drawAlmanacBookmark(ctx, 282, 62, 29, 28, 'ENEMY', tab === 'enemy' ? '#a62639' : '#4f1824', tab === 'enemy' ? '#ff9f43' : '#8c3b4a', tab === 'enemy');
+    drawAlmanacBookmark(ctx, 282, 98, 29, 28, 'BOSS', tab === 'boss' ? '#6b2ca0' : '#33184d', tab === 'boss' ? '#e066ff' : '#734b9c', tab === 'boss');
+
+    // Open Medieval Grimoire Book PNG (Pixelorama 640x360) with procedural fallback
+    if (!Assets.drawFrame(ctx, 'almanac_book', 0, 160, 180, {})) {
+      ctx.fillStyle = '#160d18';
+      ctx.fillRect(10, 17, 284, 153);
+      ctx.fillStyle = '#3a2340';
+      ctx.fillRect(12, 19, 280, 149);
+      ctx.fillStyle = '#f6e2c0';
+      ctx.fillRect(21, 20, 129, 141);
+      ctx.fillRect(154, 20, 129, 141);
+      ctx.fillStyle = '#7a5844';
+      ctx.fillRect(150, 20, 4, 141);
+    }
+
+    // Count progress across all 3 categories
+    var hUnlocked = 0;
+    for (var hi = 0; hi < heroOrder.length; hi++) {
+      if (World.isHeroUnlocked(state, heroOrder[hi])) hUnlocked++;
+    }
+    var eUnlocked = 0;
+    for (var ei = 0; ei < enemyOrder.length; ei++) {
+      if (World.isEnemyDefeated(state, enemyOrder[ei])) eUnlocked++;
+    }
+    var bUnlocked = 0;
+    for (var bi = 0; bi < bossOrder.length; bi++) {
+      if (World.isEnemyDefeated(state, bossOrder[bi])) bUnlocked++;
+    }
+    var totalAll = heroOrder.length + enemyOrder.length + bossOrder.length;
+    var totalDone = hUnlocked + eUnlocked + bUnlocked;
+
+    // Top bar: Back button, Title, Total Progress
+    drawChiseledButton(ctx, 6, 3, 46, 12, 'ESC:BACK', '#2a304f', '#9db4ff', '#161a2e', '#e6e2d3');
+    Sprites.drawText(ctx, 'ROYAL ALMANAC', 152, 5, '#ffe66d', 'center', 1, '#160d18');
+    ctx.fillStyle = 'rgba(16, 12, 24, 0.85)';
+    ctx.fillRect(256, 3, 56, 11);
+    ctx.fillStyle = '#ffd24a';
+    ctx.fillRect(256, 3, 56, 1);
+    Sprites.drawText(ctx, totalDone + '/' + totalAll + ' FOUND', 284, 6, '#fff2c2', 'center', 1);
+
+    // Active tab list
+    var list = tab === 'enemy' ? enemyOrder : (tab === 'boss' ? bossOrder : heroOrder);
+    var tabTitle = tab === 'enemy'
+      ? ('ENEMIES ' + eUnlocked + '/' + enemyOrder.length)
+      : (tab === 'boss'
+        ? ('BOSSES ' + bUnlocked + '/' + bossOrder.length)
+        : ('HEROES ' + hUnlocked + '/' + heroOrder.length));
+    var selIdx = Math.max(0, Math.min(list.length - 1, alm.selectedIndex || 0));
+
+    // === LEFT PAGE: INDEX GRID (x: 24..146, y: 22..158) ===
+    Sprites.drawText(ctx, tabTitle, 85, 24, '#3b2416', 'center', 1);
+    ctx.fillStyle = '#b8936a';
+    ctx.fillRect(28, 32, 114, 1);
+
+    for (var i = 0; i < list.length; i++) {
+      var id = list[i];
+      var col = i % 3;
+      var row = Math.floor(i / 3);
+      var gx = 27 + col * 40;
+      var gy = 36 + row * 30;
+      var isSel = i === selIdx;
+      var isUnlocked = tab === 'hero' ? World.isHeroUnlocked(state, id) : World.isEnemyDefeated(state, id);
+
+      var cardBorder = isSel
+        ? '#d93848'
+        : (isUnlocked
+          ? (tab === 'hero' ? (colors[CONFIG.HEROES[id].rarity] || '#7a5844') : (tab === 'boss' ? '#6b2ca0' : '#8f1d2c'))
+          : '#8a7258');
+
+      // Card frame on parchment
+      ctx.fillStyle = isSel ? '#ffb82e' : cardBorder;
+      ctx.fillRect(gx - (isSel ? 1 : 0), gy - (isSel ? 1 : 0), 36 + (isSel ? 2 : 0), 27 + (isSel ? 2 : 0));
+      ctx.fillStyle = isUnlocked ? '#e6c89e' : '#c9ae88';
+      ctx.fillRect(gx + 1, gy + 1, 34, 25);
+
+      drawAlmanacEntitySprite(ctx, tab, id, gx + 18, gy + 23, 0.88, !isUnlocked, 0, helpers);
+
+      if (!isUnlocked) {
+        ctx.fillStyle = 'rgba(22, 13, 24, 0.82)';
+        ctx.fillRect(gx + 6, gy + 18, 24, 7);
+        Sprites.drawText(ctx, 'LOCK', gx + 18, gy + 19, '#ff8a8a', 'center', 1);
+      } else if (tab === 'hero') {
+        var st = World.getHeroStars(state, id);
+        Sprites.drawText(ctx, '*' + st, gx + 33, gy + 2, '#6b3e12', 'right', 1);
+      } else if (tab === 'boss') {
+        ctx.fillStyle = '#6b2ca0';
+        ctx.fillRect(gx + 2, gy + 2, 4, 4);
+      }
+    }
+
+    // === RIGHT PAGE: ENTRY DETAILS (x: 158..280, y: 22..158) ===
+    var selId = list[selIdx];
+    if (!selId) {
+      return;
+    }
+    var selUnlocked = tab === 'hero' ? World.isHeroUnlocked(state, selId) : World.isEnemyDefeated(state, selId);
+    var animF = Math.floor(state.time * 2.4) % 2;
+
+    // Showcase Frame
+    var sxBox = 180;
+    var syBox = 24;
+    var swBox = 78;
+    var shBox = 42;
+    ctx.fillStyle = '#3b2416';
+    ctx.fillRect(sxBox - 1, syBox - 1, swBox + 2, shBox + 2);
+    ctx.fillStyle = selUnlocked ? '#251a2b' : '#1b1620';
+    ctx.fillRect(sxBox, syBox, swBox, shBox);
+    // Subtle corner gold pins
+    ctx.fillStyle = '#e68a1e';
+    ctx.fillRect(sxBox, syBox, 2, 2);
+    ctx.fillRect(sxBox + swBox - 2, syBox, 2, 2);
+    ctx.fillRect(sxBox, syBox + shBox - 2, 2, 2);
+    ctx.fillRect(sxBox + swBox - 2, syBox + shBox - 2, 2, 2);
+
+    drawAlmanacEntitySprite(ctx, tab, selId, sxBox + swBox / 2, syBox + shBox - 4, 1.45, !selUnlocked, animF, helpers);
+
+    var rcx = 219;
+    if (!selUnlocked) {
+      Sprites.drawText(ctx, '???', rcx, 70, '#3b2416', 'center', 2);
+      ctx.fillStyle = '#8f1d2c';
+      ctx.fillRect(rcx - 24, 83, 48, 9);
+      Sprites.drawText(ctx, 'LOCKED', rcx, 85, '#ffe66d', 'center', 1);
+      ctx.fillStyle = '#b8936a';
+      ctx.fillRect(163, 95, 112, 1);
+
+      if (tab === 'hero') {
+        Sprites.drawText(ctx, 'SPD: ???   SKILL: ???', rcx, 100, '#6e523a', 'center', 1);
+        var hHint = wrapAlmanacText('SUMMON THIS HERO IN THE HERO ALTAR (GACHA) TO UNLOCK.', 22);
+        for (var hh = 0; hh < hHint.length; hh++) {
+          Sprites.drawText(ctx, hHint[hh], rcx, 114 + hh * 9, '#5c3c24', 'center', 1);
+        }
+      } else {
+        Sprites.drawText(ctx, 'HP: ???   DMG: ???', rcx, 100, '#6e523a', 'center', 1);
+        var eHintText = tab === 'boss'
+          ? 'DEFEAT THIS BOSS ON A BOSS NIGHT TO UNLOCK.'
+          : 'DEFEAT THIS ENEMY IN BATTLE TO UNLOCK.';
+        var eHint = wrapAlmanacText(eHintText, 22);
+        for (var eh = 0; eh < eHint.length; eh++) {
+          Sprites.drawText(ctx, eHint[eh], rcx, 114 + eh * 9, '#5c3c24', 'center', 1);
+        }
+      }
+    } else if (tab === 'hero') {
+      var hObj = CONFIG.HEROES[selId];
+      var hCol = colors[hObj.rarity] || '#ffd24a';
+      var hStars = World.getHeroStars(state, selId);
+      Sprites.drawText(ctx, hObj.label, rcx, 70, '#24131a', 'center', 1);
+      ctx.fillStyle = '#241628';
+      ctx.fillRect(rcx - 42, 78, 84, 9);
+      Sprites.drawText(ctx, hObj.rarity.toUpperCase() + ' *' + hStars + ' | ' + hObj.role, rcx, 80, hCol, 'center', 1);
+      ctx.fillStyle = '#b8936a';
+      ctx.fillRect(163, 90, 112, 1);
+
+      Sprites.drawText(ctx, 'SPD:' + hObj.speed + '  Q:' + hObj.skillName, 163, 94, '#3b2416', 'left', 1);
+      Sprites.drawText(ctx, 'CD:' + hObj.skillCooldown + 'S' + (hObj.shieldBlock ? '  SHIELD' : ''), 163, 103, '#5c3c24', 'left', 1);
+      var hLore = wrapAlmanacText((CONFIG.ALMANAC_LORE && CONFIG.ALMANAC_LORE[selId]) || hObj.summary, 22);
+      for (var hl = 0; hl < Math.min(4, hLore.length); hl++) {
+        Sprites.drawText(ctx, hLore[hl], 163, 116 + hl * 8, '#3b2416', 'left', 1);
+      }
+    } else {
+      var eObj = CONFIG.ENEMIES[selId];
+      var kills = World.getEnemyKillCount(state, selId);
+      Sprites.drawText(ctx, eObj.name, rcx, 70, '#24131a', 'center', 1);
+      ctx.fillStyle = eObj.boss ? '#4a1c6e' : '#6b1422';
+      ctx.fillRect(rcx - 42, 78, 84, 9);
+      var tagTxt = (eObj.boss ? 'BOSS' : 'ENEMY') + (eObj.flying ? ' | FLY' : (eObj.ranged ? ' | RNG' : ' | MEL'));
+      Sprites.drawText(ctx, tagTxt, rcx, 80, '#ffe66d', 'center', 1);
+      ctx.fillStyle = '#b8936a';
+      ctx.fillRect(163, 90, 112, 1);
+
+      Sprites.drawText(ctx, 'HP:' + eObj.hp + '  DMG:' + eObj.damage, 163, 94, '#3b2416', 'left', 1);
+      Sprites.drawText(ctx, 'SPD:' + eObj.speed + '  DROP:' + eObj.drop + 'G', 163, 103, '#5c3c24', 'left', 1);
+      Sprites.drawText(ctx, 'SLAIN: ' + kills, 163, 112, '#8f1d2c', 'left', 1);
+      var eLore = wrapAlmanacText((CONFIG.ALMANAC_LORE && CONFIG.ALMANAC_LORE[selId]) || '', 22);
+      for (var el = 0; el < Math.min(3, eLore.length); el++) {
+        Sprites.drawText(ctx, eLore[el], 163, 124 + el * 8, '#3b2416', 'left', 1);
+      }
+    }
+
+    // Bottom hint strip
+    Sprites.drawText(ctx, 'WASD:SELECT   TAB:BOOKMARK   ESC:BACK', 152, 173, '#c7cfe8', 'center', 1, '#0d0912');
+  }
+
   return {
     drawOrnatePanel: drawOrnatePanel,
     drawStonePanel: drawStonePanel,
@@ -1187,6 +1468,7 @@ Bitcrown.UI = (function () {
     drawTitleScreen: drawTitleScreen,
     drawStageSelectScreen: drawStageSelectScreen,
     drawGachaScreen: drawGachaScreen,
+    drawAlmanacScreen: drawAlmanacScreen,
     drawPauseScreen: drawPauseScreen,
     drawVictoryScreen: drawVictoryScreen,
     drawGameOverScreen: drawGameOverScreen

@@ -19,7 +19,8 @@ Bitcrown.World = (function () {
       chaosClears: 0,
       unlockedStage: 1,
       clearedStages: [],
-      lastStageId: 1
+      lastStageId: 1,
+      defeatedEnemies: {}
     };
     try {
       var raw = window.localStorage.getItem(STORAGE_KEY);
@@ -53,6 +54,7 @@ Bitcrown.World = (function () {
       var unlockedStage = Math.max(1, Math.min(maxStages, Number(parsed.unlockedStage) || 1));
       var clearedStages = Array.isArray(parsed.clearedStages) ? parsed.clearedStages.slice() : [];
       var lastStageId = Math.max(1, Math.min(unlockedStage, Number(parsed.lastStageId) || 1));
+      var defeatedEnemies = (parsed.defeatedEnemies && typeof parsed.defeatedEnemies === 'object') ? Object.assign({}, parsed.defeatedEnemies) : {};
       return {
         bestDay: Number(parsed.bestDay) || 0,
         highScore: Number(parsed.highScore) || 0,
@@ -66,7 +68,8 @@ Bitcrown.World = (function () {
         chaosClears: chaosClears,
         unlockedStage: unlockedStage,
         clearedStages: clearedStages,
-        lastStageId: lastStageId
+        lastStageId: lastStageId,
+        defeatedEnemies: defeatedEnemies
       };
     } catch (err) {
       return fallback;
@@ -88,7 +91,8 @@ Bitcrown.World = (function () {
         chaosClears: Math.max(0, Number(meta.chaosClears) || 0),
         unlockedStage: meta.unlockedStage || 1,
         clearedStages: meta.clearedStages || [],
-        lastStageId: meta.lastStageId || 1
+        lastStageId: meta.lastStageId || 1,
+        defeatedEnemies: (meta.defeatedEnemies && typeof meta.defeatedEnemies === 'object') ? meta.defeatedEnemies : {}
       }));
     } catch (err) {
       // Ignore storage errors (e.g. private browsing)
@@ -142,6 +146,17 @@ Bitcrown.World = (function () {
     return (state.heroStars && state.heroStars[heroId]) || 1;
   }
 
+  function getEnemyKillCount(state, enemyType) {
+    if (!state || !state.defeatedEnemies) {
+      return 0;
+    }
+    return Number(state.defeatedEnemies[enemyType]) || 0;
+  }
+
+  function isEnemyDefeated(state, enemyType) {
+    return getEnemyKillCount(state, enemyType) > 0;
+  }
+
   function rollWeightedFromPool(pool) {
     var totalWeight = 0;
     for (var i = 0; i < pool.length; i++) {
@@ -168,7 +183,7 @@ Bitcrown.World = (function () {
       var h = CONFIG.HEROES[CONFIG.HERO_ORDER[i]];
       if (h.weight > 0) {
         allPool.push(h);
-        if (h.rarity === 'epic' || h.rarity === 'legend' || h.rarity === 'mythical') {
+        if (h.rarity === 'epic' || h.rarity === 'legend' || h.rarity === 'mythical' || h.rarity === 'apex') {
           highPool.push(h);
         }
       }
@@ -176,7 +191,7 @@ Bitcrown.World = (function () {
 
     var pool = state.pityCount >= gCfg.PITY_LIMIT ? highPool : allPool;
     var rolled = rollWeightedFromPool(pool);
-    if (rolled.rarity === 'epic' || rolled.rarity === 'legend' || rolled.rarity === 'mythical') {
+    if (rolled.rarity === 'epic' || rolled.rarity === 'legend' || rolled.rarity === 'mythical' || rolled.rarity === 'apex') {
       state.pityCount = 0;
     }
 
@@ -590,6 +605,11 @@ Bitcrown.World = (function () {
       stageId: chosenStageId,
       unlockedStage: meta.unlockedStage,
       clearedStages: meta.clearedStages.slice(),
+      defeatedEnemies: Object.assign({}, meta.defeatedEnemies || {}),
+      almanac: {
+        tab: 'hero',
+        selectedIndex: 0
+      },
       firstClearAwarded: false,
       day: 1,
       phaseTimer: phase === 'day' ? diff.dayDuration : 0,
@@ -634,7 +654,20 @@ Bitcrown.World = (function () {
         hitCooldown: 0,
         hurtFlash: 0,
         bowTimer: 0,
-        crownLost: false
+        crownLost: false,
+        shinobi: {
+          titanTimer: 0,
+          state: 'idle',
+          stateTimer: 0,
+          meteorStage: 0, // 0=none, 1=cast, 2=drop1, 3=drop2, 4=impact_burn
+          meteorTimer: 0,
+          meteorX: 0,
+          meteorFacing: 1,
+          burnZoneTimer: 0,
+          burnZoneX: 0,
+          burnZoneTick: 0,
+          powerMult: 1
+        }
       },
 
       keep: {
@@ -693,6 +726,8 @@ Bitcrown.World = (function () {
     isStageCleared: isStageCleared,
     isHeroUnlocked: isHeroUnlocked,
     getHeroStars: getHeroStars,
+    isEnemyDefeated: isEnemyDefeated,
+    getEnemyKillCount: getEnemyKillCount,
     rollGachaHero: rollGachaHero,
     getCardStacks: getCardStacks,
     isBloodMoonDay: isBloodMoonDay,
