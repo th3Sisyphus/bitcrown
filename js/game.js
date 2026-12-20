@@ -739,7 +739,7 @@ Bitcrown.Game = (function () {
               // 4-Arm Energy Slash AOE!
               king.shinobi.state = 'titan_atk';
               king.shinobi.stateTimer = 0.57;
-              playSfx('skill_smite', 0.85);
+              playSfx('hero_shinobi_titan_slash');
               state.camera.shake = Math.max(state.camera.shake, 1.8);
               spawnParticles(state, king.x + king.facing * 26, CONFIG.GROUND_Y - 14, '#4668ff', 10, 65, 90);
               var sDmg = Math.round(wDmg * 1.45);
@@ -757,10 +757,16 @@ Bitcrown.Game = (function () {
                 king.shinobi.state = 'fire';
                 king.shinobi.stateTimer = 0.5;
               }
-              fireArrowAt(state, king.x + king.facing * 6, CONFIG.GROUND_Y - 14, autoTarget, wDmg, w.speed, true, true, false);
+              fireArrowAt(state, king.x + king.facing * 6, CONFIG.GROUND_Y - 14, autoTarget, wDmg, w.speed, true, true, false, 'hero_shinobi_fire');
             }
           } else {
-            fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow));
+            var autoSfx = hero.id === 'ranger' ? 'hero_ranger_bow'
+              : hero.id === 'pyromancer' ? 'hero_pyro_fire'
+              : hero.id === 'frostblade' ? 'hero_frost_slash'
+              : hero.id === 'valkyrie' ? 'hero_valkyrie_spear'
+              : hero.id === 'solarius' ? 'hero_solarius_lance'
+              : 'arrow_shoot';
+            fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow), autoSfx);
           }
         }
       }
@@ -794,7 +800,7 @@ Bitcrown.Game = (function () {
     state.rally.cooldown = cd;
 
     if (hero.id === 'squire') {
-      playSfx('skill_rally');
+      playSfx('hero_squire_shove');
       spawnParticles(state, state.king.x + state.king.facing * 8, CONFIG.GROUND_Y - 8, '#e6e2d3', 6, 40, 120);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, 'SHOVE!', '#e6e2d3');
       var shDmg = Math.round(12 * powerMult);
@@ -807,7 +813,7 @@ Bitcrown.Game = (function () {
         }
       }
     } else if (hero.id === 'king') {
-      playSfx('skill_rally');
+      playSfx('hero_king_rally');
       spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 14, { scale: 1.3 });
       state.rally.activeTimer = Math.round(hero.skillDuration * powerMult * 10) / 10;
       state.camera.shake = Math.max(state.camera.shake, 1.5);
@@ -820,7 +826,7 @@ Bitcrown.Game = (function () {
         }
       }
     } else if (hero.id === 'warden') {
-      playSfx('skill_aegis');
+      playSfx('hero_warden_aegis');
       spawnVfx(state, 'frost_shatter', state.king.x, CONFIG.GROUND_Y - 10, { scale: 1.5 });
       state.camera.shake = Math.max(state.camera.shake, 3.2);
       spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 8, '#9db4ff', 18, 75, 130);
@@ -858,7 +864,7 @@ Bitcrown.Game = (function () {
         addFloatingText(state, nearestWall.x, CONFIG.GROUND_Y - 36, '+' + heal + ' HP', '#8ff073');
       }
     } else if (hero.id === 'alchemist') {
-      playSfx('skill_smite');
+      playSfx('hero_alchemist_bomb');
       var bx = state.king.x + state.king.facing * 56;
       spawnVfx(state, 'wind_spiral', bx, CONFIG.GROUND_Y - 4, { scale: 1.3 });
       state.camera.shake = Math.max(state.camera.shake, 2.4);
@@ -875,7 +881,7 @@ Bitcrown.Game = (function () {
       }
       spawnCoins(state, bx, CONFIG.GROUND_Y - 10, 2, 42, 0.25);
     } else if (hero.id === 'ranger') {
-      playSfx('skill_smite');
+      playSfx('hero_ranger_arrows');
       state.camera.shake = Math.max(state.camera.shake, 2.0);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'ARROW RAIN!', '#ff9f43');
       var rKeen = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
@@ -896,7 +902,7 @@ Bitcrown.Game = (function () {
         });
       }
     } else if (hero.id === 'pyromancer') {
-      playSfx('skill_smite');
+      playSfx('hero_pyro_meteor');
       var mx = state.king.x + state.king.facing * 72;
       spawnVfx(state, 'flame_pillar', mx, CONFIG.GROUND_Y, { scale: 1.5 });
       state.camera.shake = Math.max(state.camera.shake, 2.8);
@@ -914,7 +920,7 @@ Bitcrown.Game = (function () {
         life: 1.6
       });
     } else if (hero.id === 'valkyrie') {
-      playSfx('skill_smite');
+      playSfx('hero_valkyrie_smite');
       spawnVfx(state, 'arcane_pillar', state.king.x, CONFIG.GROUND_Y, { scale: 1.3 });
       state.camera.shake = Math.max(state.camera.shake, 3.0);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'SMITE!', '#ffe66d');
@@ -943,7 +949,7 @@ Bitcrown.Game = (function () {
         }
       }
     } else if (hero.id === 'frostblade') {
-      playSfx('skill_aegis');
+      playSfx('hero_frost_blizzard');
       spawnVfx(state, 'frost_shatter', state.king.x + state.king.facing * 40, CONFIG.GROUND_Y - 12, { scale: 1.7 });
       state.camera.shake = Math.max(state.camera.shake, 2.5);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'BLIZZARD!', '#70d6ff');
@@ -959,7 +965,7 @@ Bitcrown.Game = (function () {
         }
       }
     } else if (hero.id === 'solarius') {
-      playSfx('skill_smite');
+      playSfx('hero_solarius_nova');
       spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 16, { scale: 1.7 });
       state.camera.shake = Math.max(state.camera.shake, 3.8);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, 'SOLAR NOVA!', '#ff2e93');
@@ -1005,7 +1011,7 @@ Bitcrown.Game = (function () {
       sh.stateTimer = 0.50;
       sh.powerMult = powerMult;
       state.rally.activeTimer = Math.round(hero.skillDuration * 10) / 10;
-      playSfx('skill_smite');
+      playSfx('hero_shinobi_q_cast');
       spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 12, '#4668ff', 14, 60, 80);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 34, 'TWIN METEOR!', '#ff4d2e');
       state.camera.shake = Math.max(state.camera.shake, 2.6);
@@ -1078,8 +1084,8 @@ Bitcrown.Game = (function () {
           addFloatingText(state, sh.meteorX, CONFIG.GROUND_Y - 56, 'METEOR II!', '#fff275');
         } else if (sh.meteorStage === 3) {
           // Meteor 2 collision -> HUGE AOE + Burn Zone + Transform into Titan's Aura!
-          playSfx('boulder_impact');
-          playSfx('sapper_explode', 0.8);
+          playSfx('hero_shinobi_meteor_drop');
+          playSfx('hero_shinobi_titan_transform');
           spawnVfx(state, 'flame_pillar', sh.meteorX, CONFIG.GROUND_Y, { scale: 2.0 });
           spawnVfx(state, 'fire_burst', sh.meteorX, CONFIG.GROUND_Y - 12, { scale: 2.2 });
           spawnParticles(state, sh.meteorX, CONFIG.GROUND_Y - 8, '#fff275', 24, 100, 140);
@@ -1112,7 +1118,7 @@ Bitcrown.Game = (function () {
     }
   }
 
-  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn, slow) {
+  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn, slow, sfxKey) {
     var gravity = 240;
     var targetX = target.x + target.dir * 3;
     var targetY = target.y - target.height * 0.5;
@@ -1134,7 +1140,7 @@ Bitcrown.Game = (function () {
       slow: Boolean(slow),
       life: flightTime + 0.65
     });
-    playSfx('arrow_shoot');
+    playSfx(sfxKey || 'arrow_shoot');
   }
 
   function fireBoulderAt(state, startX, startY, target, damage, splashRadius, speed, slow, fire) {
@@ -1537,7 +1543,10 @@ Bitcrown.Game = (function () {
       if (Math.abs(p.x - state.king.x) <= 7 && p.y >= CONFIG.GROUND_Y - 17 && p.y <= CONFIG.GROUND_Y + 2) {
         var facingProj = Math.sign(p.vx) === -state.king.facing || Math.abs(p.vx) < 25;
         if (hero.shieldBlock && facingProj) {
-          playSfx('shield_block');
+          var blockSfx = hero.id === 'lord_shinobi' ? 'hero_shinobi_gunbai'
+            : hero.id === 'warden' ? 'hero_warden_block'
+            : 'shield_block';
+          playSfx(blockSfx);
           spawnParticles(state, state.king.x + state.king.facing * 6, p.y, '#dfe6f2', 7, 45, 110);
           addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, hero.id === 'lord_shinobi' ? 'GUNBAI BLOCK!' : 'BLOCKED!', hero.id === 'lord_shinobi' ? '#ff9a1f' : '#9db4ff');
           if (hero.id === 'lord_shinobi' && state.king.shinobi) {
