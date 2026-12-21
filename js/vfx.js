@@ -7,8 +7,10 @@ Bitcrown.Vfx = (function () {
     arcane_pillar: { duration: 0.62, scale: 1 },
     arcane_ring:   { duration: 0.50, scale: 1 },
     frost_shatter: { duration: 0.48, scale: 1 },
-    gold_burst:    { duration: 0.52, scale: 1 },
-    wind_spiral:   { duration: 0.52, scale: 1 }
+    gold_burst:        { duration: 0.52, scale: 1 },
+    wind_spiral:       { duration: 0.52, scale: 1 },
+    solar_nova_pillar: { duration: 0.56, scale: 1 },
+    solar_hit_spark:   { duration: 0.34, scale: 1 }
   };
 
   function ensureList(state) {
@@ -167,6 +169,18 @@ Bitcrown.Vfx = (function () {
       if (t < 0.45) {
         drawStar(ctx, cx, cy - 6, Math.round(4 * s), '#8ff073');
       }
+    } else if (fx.type === 'solar_nova_pillar') {
+      var pf = Math.min(5, Math.floor(t * 6));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_nova_pillar', pf, cx, cy + 4, { scale: s })) {
+        return;
+      }
+      drawStar(ctx, cx, cy - 16, Math.round(10 * s), '#ff2e93');
+    } else if (fx.type === 'solar_hit_spark') {
+      var sf = Math.min(3, Math.floor(t * 4));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_hit_spark', sf, cx, cy + Math.round(8 * s), { scale: s })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(6 * s), '#ffe66d');
     }
   }
 

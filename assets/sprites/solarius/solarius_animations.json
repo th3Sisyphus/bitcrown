@@ -1,0 +1,115 @@
+{
+  "hero": "Solarius",
+  "tier": "Mythical",
+  "palette": "Solarius_Mythical",
+  "palette_colors": [
+    "#240D08",
+    "#7A340E",
+    "#B85914",
+    "#E88F1E",
+    "#FFC83D",
+    "#FFF5B8",
+    "#3B170E",
+    "#592516",
+    "#4F0712",
+    "#8C1122",
+    "#C92236",
+    "#F54E5E",
+    "#5A6B82",
+    "#93A8C4",
+    "#DCE8FF",
+    "#FFFFFF",
+    "#C73A14",
+    "#FF7B24",
+    "#FFB833",
+    "#FFF08A",
+    "#8C124E",
+    "#D91E75",
+    "#FF2E93",
+    "#FF99CC",
+    "#46C76D",
+    "#8FF073"
+  ],
+  "fps": 12,
+  "frame_size": [
+    96,
+    96
+  ],
+  "pivot": [
+    36,
+    86
+  ],
+  "animations": [
+    {
+      "name": "idle",
+      "from_frame": 0,
+      "to_frame": 5,
+      "frame_count": 6,
+      "sheet_row": 0,
+      "loop": true,
+      "strip_file": "strips/solarius_idle.png"
+    },
+    {
+      "name": "move",
+      "from_frame": 6,
+      "to_frame": 13,
+      "frame_count": 8,
+      "sheet_row": 1,
+      "loop": true,
+      "strip_file": "strips/solarius_move.png"
+    },
+    {
+      "name": "solar_lance",
+      "from_frame": 14,
+      "to_frame": 19,
+      "frame_count": 6,
+      "sheet_row": 2,
+      "loop": false,
+      "strip_file": "strips/solarius_solar_lance.png"
+    },
+    {
+      "name": "solar_block",
+      "from_frame": 20,
+      "to_frame": 23,
+      "frame_count": 4,
+      "sheet_row": 3,
+      "loop": true,
+      "strip_file": "strips/solarius_solar_block.png"
+    },
+    {
+      "name": "solar_nova",
+      "from_frame": 24,
+      "to_frame": 31,
+      "frame_count": 8,
+      "sheet_row": 4,
+      "loop": false,
+      "strip_file": "strips/solarius_solar_nova.png"
+    }
+  ],
+  "particles": {
+    "solar_lance_proj": {
+      "file": "particles/solar_lance_proj.png",
+      "frame_size": [
+        32,
+        16
+      ],
+      "frames": 4
+    },
+    "solar_nova_pillar": {
+      "file": "particles/solar_nova_pillar.png",
+      "frame_size": [
+        48,
+        96
+      ],
+      "frames": 6
+    },
+    "solar_hit_spark": {
+      "file": "particles/solar_hit_spark.png",
+      "frame_size": [
+        32,
+        32
+      ],
+      "frames": 4
+    }
+  }
+}

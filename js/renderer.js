@@ -859,11 +859,31 @@ Bitcrown.Renderer = (function () {
           }
         }
       }
+    } else if (hero.id === 'solarius') {
+      var sol = king.solarius || { state: 'idle', stateTimer: 0 };
+      var solKey = 'solarius';
+      var solFrame = Math.floor(state.time * 8) % 6;
+      if (sol.state === 'nova' && sol.stateTimer > 0) {
+        solKey = 'solarius_nova';
+        solFrame = Math.min(7, Math.floor((0.67 - sol.stateTimer) * 12));
+      } else if (sol.state === 'lance' && sol.stateTimer > 0) {
+        solKey = 'solarius_lance';
+        solFrame = Math.min(5, Math.floor((0.50 - sol.stateTimer) * 12));
+      } else if (sol.state === 'block' && sol.stateTimer > 0) {
+        solKey = 'solarius_block';
+        solFrame = Math.min(3, Math.floor((0.40 - sol.stateTimer) * 10));
+      } else if (king.animTime > 0) {
+        solKey = 'solarius_move';
+        solFrame = Math.floor(king.animTime * 1.4) % 8;
+      }
+      if (!Assets.drawFrame(ctx, solKey, solFrame, sx, CONFIG.GROUND_Y + 3, { flipX: flip, scale: 0.65, flashWhite: king.hurtFlash > 0 })) {
+        Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
+      }
     } else if (!Assets.drawFrame(ctx, hero.id, heroFrame, sx, CONFIG.GROUND_Y, { flipX: flip, flashWhite: king.hurtFlash > 0 })) {
       Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
     }
 
-    if (hero.shieldBlock && hero.id !== 'lord_shinobi') {
+    if (hero.shieldBlock && hero.id !== 'lord_shinobi' && hero.id !== 'solarius') {
       ctx.fillStyle = '#9db4ff';
       ctx.fillRect(sx + king.facing * 6, CONFIG.GROUND_Y - 11, 1, 5);
     }
@@ -882,6 +902,11 @@ Bitcrown.Renderer = (function () {
       var sx = worldToScreenX(a.x, camX);
       var sy = Math.round(a.y);
       if (sx < -10 || sx > CONFIG.WIDTH + 10) {
+        continue;
+      }
+      if (a.projSprite && Assets.isReady(a.projSprite)) {
+        var pf = Math.floor(state.time * 16 + i) % 4;
+        Assets.drawFrame(ctx, a.projSprite, pf, sx, sy + 4, { flipX: a.vx < 0, scale: 0.85 });
         continue;
       }
       var dirX = a.vx >= 0 ? 1 : -1;
