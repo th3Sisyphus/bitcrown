@@ -176,7 +176,8 @@ Bitcrown.UI = (function () {
     ctx.closePath();
     ctx.clip();
 
-    if (!Assets.drawFrame(ctx, heroId, 0, cx, cy + (heroId === 'lord_shinobi' ? 14 : 9), { scale: heroId === 'lord_shinobi' ? 0.65 : 1 })) {
+    var isHiRes = heroId === 'lord_shinobi' || heroId === 'solarius';
+    if (!Assets.drawFrame(ctx, heroId, 0, cx, cy + (isHiRes ? 14 : 9), { scale: isHiRes ? 0.65 : 1 })) {
       var set = getHeroSpriteSet(heroId);
       Sprites.drawSprite(ctx, set.idle, set.palette, cx - 6, cy - 8, false, false);
     }
@@ -665,7 +666,8 @@ Bitcrown.UI = (function () {
       'rgba(10, 14, 28, 0.80)'
     );
     var hSet = helpers.getHeroSpriteSet(curHero.id);
-    if (!Assets.drawFrame(ctx, curHero.id, 0, 110, curHero.id === 'lord_shinobi' ? 96 : 92, { scale: curHero.id === 'lord_shinobi' ? 0.80 : 1.35, silhouette: !unlocked })) {
+    var isHiHero = curHero.id === 'lord_shinobi' || curHero.id === 'solarius';
+    if (!Assets.drawFrame(ctx, curHero.id, 0, 110, isHiHero ? 96 : 92, { scale: isHiHero ? 0.80 : 1.35, silhouette: !unlocked })) {
       Sprites.drawScaledSprite(ctx, hSet.idle, hSet.palette, 99, 68, 2, false, unlocked ? null : '#1d2238');
     }
     Sprites.drawText(ctx, curHero.label, 128, 71, unlocked ? '#ffffff' : '#8992b5', 'left', 1, '#090b14');
@@ -842,7 +844,7 @@ Bitcrown.UI = (function () {
     );
 
     Sprites.drawText(ctx, 'STAGE ' + sel.id + ': ' + sel.name, 34, 91, selUnlocked ? '#ffd24a' : '#9da6c9', 'left', 1);
-    Sprites.drawText(ctx, isChaos ? 'CHAOS: 6D + BOSS' : ('BOSS: ' + sel.bossLabel), 286, 91, isChaos ? '#ff2e93' : '#ff8a8a', 'right', 1);
+    Sprites.drawText(ctx, isChaos ? ('CHAOS: ' + sel.days + 'D + BOSS') : ('BOSS: ' + sel.bossLabel), 286, 91, isChaos ? '#ff2e93' : '#ff8a8a', 'right', 1);
     Sprites.drawText(ctx, isChaos ? '2 FREE DRAFTS + RANDOM MUTATOR!' : sel.summary, cx, 102, '#e6e8f2', 'center', 1);
     var rewardText = isChaos
       ? ('CHAOS REWARD: +' + CONFIG.CHAOS_CONFIG.clearGems + ' (+' + CONFIG.CHAOS_CONFIG.firstClearGems + ' 1ST)')
@@ -942,7 +944,8 @@ Bitcrown.UI = (function () {
       var rh = result.hero;
       var rr = colors[rh.rarity] || '#ffd24a';
       var rSet = helpers.getHeroSpriteSet(rh.id);
-      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 34, rh.id === 'lord_shinobi' ? (boxY + 66) : (boxY + 58), { scale: rh.id === 'lord_shinobi' ? 1.05 : 1.8 })) {
+      var isHiResR = rh.id === 'lord_shinobi' || rh.id === 'solarius';
+      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 34, isHiResR ? (boxY + 66) : (boxY + 58), { scale: isHiResR ? 1.05 : 1.8 })) {
         Sprites.drawScaledSprite(ctx, rSet.idle, rSet.palette, boxX + 22, boxY + 24, 2, false, null);
       }
       Sprites.drawText(ctx, rh.rarity.toUpperCase() + '  *' + result.newStars, boxX + 68, boxY + 14, rr, 'left', 1);
@@ -1202,8 +1205,9 @@ Bitcrown.UI = (function () {
   function drawAlmanacEntitySprite(ctx, tab, id, cx, bottomY, scaleMult, locked, animFrame, helpers) {
     var s = scaleMult || 1;
     if (tab === 'hero') {
-      var hScale = (id === 'lord_shinobi' ? 0.56 : 1.0) * s;
-      var yOff = (id === 'lord_shinobi' ? 3 * s : 0);
+      var isHiA = id === 'lord_shinobi' || id === 'solarius';
+      var hScale = (isHiA ? 0.56 : 1.0) * s;
+      var yOff = (isHiA ? 3 * s : 0);
       if (!Assets.drawFrame(ctx, id, locked ? 0 : animFrame, cx, bottomY + yOff, { scale: hScale, silhouette: locked })) {
         var hSet = helpers.getHeroSpriteSet(id);
         var spr = locked ? hSet.idle : (animFrame % 2 === 0 ? hSet.idle : hSet.walk1);

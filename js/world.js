@@ -404,8 +404,9 @@ Bitcrown.World = (function () {
         wave.goblins = Math.ceil((wave.goblins || 1) * 1.3);
         wave.garchers = Math.ceil((wave.garchers || 1) * 1.3);
       }
-      // Guarantee a climactic random Boss on Day 6 in Chaos Realm
-      if (day === CONFIG.CHAOS_CONFIG.days && !wave.boss) {
+      // Guarantee a climactic random Boss on the final day in Chaos Realm
+      var finalDay = stage ? stage.days : CONFIG.CHAOS_CONFIG.days;
+      if (day === finalDay && !wave.boss) {
         var chaosBosses = ['necromancer', 'troll', 'wyvern'];
         wave.boss = chaosBosses[Math.floor(Math.random() * chaosBosses.length)];
       }
@@ -667,6 +668,10 @@ Bitcrown.World = (function () {
           burnZoneX: 0,
           burnZoneTick: 0,
           powerMult: 1
+        },
+        solarius: {
+          state: 'idle',
+          stateTimer: 0
         }
       },
 

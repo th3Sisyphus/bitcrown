@@ -461,22 +461,21 @@ Bitcrown.Game = (function () {
   function triggerVictory(state) {
     var isChaos = state.mode === 'chaos';
     var stage = World.getStage(state);
+    var isFirstClear = !World.isStageCleared(state, stage.id);
+    if (isFirstClear) {
+      state.clearedStages.push(stage.id);
+    }
+    if (stage.id < CONFIG.STAGES.length && state.unlockedStage < stage.id + 1) {
+      state.unlockedStage = stage.id + 1;
+    }
+    state.firstClearAwarded = isFirstClear;
     var gemReward = 0;
     if (isChaos) {
       var isFirstChaos = (state.chaosClears || 0) === 0;
       state.chaosClears = (state.chaosClears || 0) + 1;
-      state.firstClearAwarded = isFirstChaos;
       gemReward = CONFIG.CHAOS_CONFIG.clearGems + (isFirstChaos ? CONFIG.CHAOS_CONFIG.firstClearGems : 0);
       state.score += 900;
     } else {
-      var isFirstClear = !World.isStageCleared(state, stage.id);
-      if (isFirstClear) {
-        state.clearedStages.push(stage.id);
-        state.firstClearAwarded = true;
-      }
-      if (stage.id < CONFIG.STAGES.length && state.unlockedStage < stage.id + 1) {
-        state.unlockedStage = stage.id + 1;
-      }
       state.score += 500 + stage.id * 150;
       gemReward = (stage.clearGems || CONFIG.GACHA.VICTORY_GEMS) + (isFirstClear ? (stage.firstClearGems || 0) : 0);
     }
@@ -716,6 +715,12 @@ Bitcrown.Game = (function () {
     if (hero.id === 'lord_shinobi' && king.shinobi) {
       updateLordShinobiState(state, hero, dt);
     }
+    if (hero.id === 'solarius' && king.solarius && king.solarius.stateTimer > 0) {
+      king.solarius.stateTimer = Math.max(0, king.solarius.stateTimer - dt);
+      if (king.solarius.stateTimer === 0) {
+        king.solarius.state = 'idle';
+      }
+    }
 
     if (hero.autoWeapon) {
       var w = hero.autoWeapon;
@@ -766,7 +771,16 @@ Bitcrown.Game = (function () {
               : hero.id === 'valkyrie' ? 'hero_valkyrie_spear'
               : hero.id === 'solarius' ? 'hero_solarius_lance'
               : 'arrow_shoot';
-            fireArrowAt(state, king.x, CONFIG.GROUND_Y - 10, autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow), autoSfx);
+            var projSpr = hero.id === 'solarius' ? 'solar_lance_proj' : null;
+            if (hero.id === 'solarius') {
+              king.facing = autoTarget.x >= king.x ? 1 : -1;
+              if (!king.solarius) king.solarius = { state: 'idle', stateTimer: 0 };
+              if (king.solarius.state !== 'nova') {
+                king.solarius.state = 'lance';
+                king.solarius.stateTimer = 0.50;
+              }
+            }
+            fireArrowAt(state, king.x + (hero.id === 'solarius' ? king.facing * 8 : 0), CONFIG.GROUND_Y - (hero.id === 'solarius' ? 14 : 10), autoTarget, wDmg, w.speed, w.fire || oilStacks > 0, w.burn || oilStacks > 0, Boolean(w.slow), autoSfx, projSpr);
           }
         }
       }
@@ -966,6 +980,9 @@ Bitcrown.Game = (function () {
       }
     } else if (hero.id === 'solarius') {
       playSfx('hero_solarius_nova');
+      if (!state.king.solarius) state.king.solarius = { state: 'idle', stateTimer: 0 };
+      state.king.solarius.state = 'nova';
+      state.king.solarius.stateTimer = 0.67;
       spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 16, { scale: 1.7 });
       state.camera.shake = Math.max(state.camera.shake, 3.8);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, 'SOLAR NOVA!', '#ff2e93');
@@ -980,7 +997,7 @@ Bitcrown.Game = (function () {
       for (var si = 0; si < nCount; si++) {
         var solE = nTargets[si];
         solE.stunTimer = Math.max(solE.stunTimer || 0, 2.0);
-        spawnVfx(state, 'arcane_pillar', solE.x, solE.y, { scale: 1.3 });
+        spawnVfx(state, 'solar_nova_pillar', solE.x, solE.y, { scale: 1.0 });
         applyDamageToEnemy(state, solE, novaDmg, { ignoreResist: true, burn: true });
       }
       if (state.keep.hp < state.keep.maxHp) {
@@ -1118,7 +1135,7 @@ Bitcrown.Game = (function () {
     }
   }
 
-  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn, slow, sfxKey) {
+  function fireArrowAt(state, startX, startY, target, damage, arrowSpeed, fireArrow, burn, slow, sfxKey, projSprite) {
     var gravity = 240;
     var targetX = target.x + target.dir * 3;
     var targetY = target.y - target.height * 0.5;
@@ -1138,6 +1155,7 @@ Bitcrown.Game = (function () {
       fireArrow: Boolean(fireArrow),
       burn: Boolean(burn),
       slow: Boolean(slow),
+      projSprite: projSprite || null,
       life: flightTime + 0.65
     });
     playSfx(sfxKey || 'arrow_shoot');
@@ -1318,6 +1336,9 @@ Bitcrown.Game = (function () {
         if (hitX && hitY) {
           hit = true;
           var impactX = arrow.x;
+          if (arrow.projSprite === 'solar_lance_proj') {
+            spawnVfx(state, 'solar_hit_spark', arrow.x, arrow.y, { scale: 0.9 });
+          }
           spawnParticles(
             state,
             arrow.x,
@@ -1552,6 +1573,11 @@ Bitcrown.Game = (function () {
           if (hero.id === 'lord_shinobi' && state.king.shinobi) {
             state.king.shinobi.state = state.king.shinobi.titanTimer > 0 ? 'titan_blk' : 'block';
             state.king.shinobi.stateTimer = 0.42;
+          } else if (hero.id === 'solarius') {
+            if (!state.king.solarius) state.king.solarius = { state: 'idle', stateTimer: 0 };
+            state.king.solarius.state = 'block';
+            state.king.solarius.stateTimer = 0.40;
+            spawnVfx(state, 'solar_hit_spark', state.king.x + state.king.facing * 8, p.y, { scale: 0.85 });
           }
           removed = true;
         } else {
@@ -2479,7 +2505,7 @@ Bitcrown.Game = (function () {
 
       if (state.waveQueue.length === 0 && state.enemies.length === 0) {
         var curStage = World.getStage(state);
-        var maxDays = state.mode === 'chaos' ? CONFIG.CHAOS_CONFIG.days : curStage.days;
+        var maxDays = curStage.days;
         if (!state.endless && state.day >= maxDays) {
           triggerVictory(state);
         } else {
