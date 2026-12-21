@@ -456,6 +456,7 @@ Bitcrown.Game = (function () {
     state.paused = false;
     playSfx('game_over');
     recordProgress(state);
+    persistMeta(state);
   }
 
   function triggerVictory(state) {
@@ -581,7 +582,8 @@ Bitcrown.Game = (function () {
     enemy.hp -= dmg;
     enemy.hitFlash = 0.12;
     if (o.slow) {
-      enemy.slowTimer = Math.max(enemy.slowTimer, 2.4);
+      var slowDur = typeof o.slow === 'number' ? o.slow : 2.4;
+      enemy.slowTimer = Math.max(enemy.slowTimer, slowDur);
     }
     if (o.burn) {
       enemy.burnTimer = Math.max(enemy.burnTimer, 3.0);
@@ -613,8 +615,11 @@ Bitcrown.Game = (function () {
       if (!state.defeatedEnemies) {
         state.defeatedEnemies = {};
       }
-      state.defeatedEnemies[enemy.type] = (state.defeatedEnemies[enemy.type] || 0) + 1;
-      persistMeta(state);
+      var prevKills = state.defeatedEnemies[enemy.type] || 0;
+      state.defeatedEnemies[enemy.type] = prevKills + 1;
+      if (prevKills === 0) {
+        persistMeta(state);
+      }
 
       var drop = enemy.drop;
       var hero = World.getHero(state);
@@ -807,6 +812,8 @@ Bitcrown.Game = (function () {
     var hornStacks = World.getCardStacks(state, 'war_horn');
     var starMult = getStarMult(state, hero);
     var powerMult = (1 + 0.25 * hornStacks) * starMult;
+    var glassMult = World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1;
+    var skillDmgMult = powerMult * glassMult;
     var cd = Math.max(6, hero.skillCooldown - 4 * hornStacks);
     if (state.mode === 'chaos' && state.chaosMutator && state.chaosMutator.id === 'hyper_skill') {
       cd = Math.max(4, Math.round(cd * 0.6));
@@ -817,7 +824,7 @@ Bitcrown.Game = (function () {
       playSfx('hero_squire_shove');
       spawnParticles(state, state.king.x + state.king.facing * 8, CONFIG.GROUND_Y - 8, '#e6e2d3', 6, 40, 120);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 24, 'SHOVE!', '#e6e2d3');
-      var shDmg = Math.round(12 * powerMult);
+      var shDmg = Math.round(12 * skillDmgMult);
       var shSnap = state.enemies.slice();
       for (var sq = 0; sq < shSnap.length; sq++) {
         var se = shSnap[sq];
@@ -846,7 +853,7 @@ Bitcrown.Game = (function () {
       spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 8, '#9db4ff', 18, 75, 130);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'AEGIS SLAM!', '#9db4ff');
 
-      var slamDmg = Math.round(35 * powerMult);
+      var slamDmg = Math.round(35 * skillDmgMult);
       var stunDur = 1.8 * (1 + 0.25 * hornStacks);
       var snap = state.enemies.slice();
       for (var j = 0; j < snap.length; j++) {
@@ -885,7 +892,7 @@ Bitcrown.Game = (function () {
       spawnParticles(state, bx, CONFIG.GROUND_Y - 10, '#43f07a', 14, 65, 130);
       spawnParticles(state, bx, CONFIG.GROUND_Y - 12, '#ffe66d', 10, 50, 110);
       addFloatingText(state, bx, CONFIG.GROUND_Y - 26, 'GOLD BOMB!', '#43f07a');
-      var bombDmg = Math.round(45 * powerMult);
+      var bombDmg = Math.round(45 * skillDmgMult);
       var bSnap = state.enemies.slice();
       for (var bi = 0; bi < bSnap.length; bi++) {
         var be = bSnap[bi];
@@ -899,7 +906,7 @@ Bitcrown.Game = (function () {
       state.camera.shake = Math.max(state.camera.shake, 2.0);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 26, 'ARROW RAIN!', '#ff9f43');
       var rKeen = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
-      var arrowDmg = Math.round(18 * powerMult * rKeen);
+      var arrowDmg = Math.round(18 * skillDmgMult * rKeen);
       var dir = state.king.facing;
       for (var a = 0; a < 8; a++) {
         var targetX = state.king.x + dir * (40 + a * 8.5);
@@ -927,7 +934,7 @@ Bitcrown.Game = (function () {
         vx: state.king.facing * 40,
         vy: 170,
         gravity: 160,
-        damage: Math.round(75 * powerMult),
+        damage: Math.round(75 * skillDmgMult),
         splashRadius: 52,
         slow: false,
         fire: true,
@@ -938,7 +945,7 @@ Bitcrown.Game = (function () {
       spawnVfx(state, 'arcane_pillar', state.king.x, CONFIG.GROUND_Y, { scale: 1.3 });
       state.camera.shake = Math.max(state.camera.shake, 3.0);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'SMITE!', '#ffe66d');
-      var smiteDmg = Math.round(55 * powerMult);
+      var smiteDmg = Math.round(55 * skillDmgMult);
       var candidates = state.enemies.filter(function (en) {
         return Math.abs(en.x - state.king.x) <= 170;
       });
@@ -967,7 +974,7 @@ Bitcrown.Game = (function () {
       spawnVfx(state, 'frost_shatter', state.king.x + state.king.facing * 40, CONFIG.GROUND_Y - 12, { scale: 1.7 });
       state.camera.shake = Math.max(state.camera.shake, 2.5);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 28, 'BLIZZARD!', '#70d6ff');
-      var blizzDmg = Math.round(40 * powerMult);
+      var blizzDmg = Math.round(40 * skillDmgMult);
       var fSnap = state.enemies.slice();
       for (var fi = 0; fi < fSnap.length; fi++) {
         var fe = fSnap[fi];
@@ -986,7 +993,7 @@ Bitcrown.Game = (function () {
       spawnVfx(state, 'gold_burst', state.king.x, CONFIG.GROUND_Y - 16, { scale: 1.7 });
       state.camera.shake = Math.max(state.camera.shake, 3.8);
       addFloatingText(state, state.king.x, CONFIG.GROUND_Y - 30, 'SOLAR NOVA!', '#ff2e93');
-      var novaDmg = Math.round(85 * powerMult);
+      var novaDmg = Math.round(85 * skillDmgMult);
       var nTargets = state.enemies.filter(function (en) {
         return Math.abs(en.x - state.king.x) <= 220;
       });
@@ -1026,7 +1033,7 @@ Bitcrown.Game = (function () {
       sh.meteorX = state.king.x + state.king.facing * 64;
       sh.state = 'q_cast';
       sh.stateTimer = 0.50;
-      sh.powerMult = powerMult;
+      sh.powerMult = skillDmgMult;
       state.rally.activeTimer = Math.round(hero.skillDuration * 10) / 10;
       playSfx('hero_shinobi_q_cast');
       spawnParticles(state, state.king.x, CONFIG.GROUND_Y - 12, '#4668ff', 14, 60, 80);
@@ -1154,7 +1161,7 @@ Bitcrown.Game = (function () {
       damage: damage,
       fireArrow: Boolean(fireArrow),
       burn: Boolean(burn),
-      slow: Boolean(slow),
+      slow: typeof slow === 'number' ? slow : (slow ? 2.4 : 0),
       projSprite: projSprite || null,
       life: flightTime + 0.65
     });
@@ -1209,10 +1216,11 @@ Bitcrown.Game = (function () {
     var catSpec = CONFIG.BUILDINGS.catapult;
     var keepSpec = CONFIG.KEEP;
     var hero = World.getHero(state);
-    var baseSpeedMult = state.rally.activeTimer > 0 ? CONFIG.RALLY.speedMultiplier : 1;
+    var baseSpeedMult = (hero.id === 'king' && state.rally.activeTimer > 0) ? CONFIG.RALLY.speedMultiplier : 1;
     var keenMult = 1 + 0.2 * World.getCardStacks(state, 'keen_eye');
     var oilStacks = World.getCardStacks(state, 'blazing_oil');
-    var frostArrows = World.getCardStacks(state, 'frost_arrows') > 0;
+    var frostStacks = World.getCardStacks(state, 'frost_arrows');
+    var frostArrows = frostStacks > 0 ? (2.4 + (frostStacks - 1) * 1.4) : 0;
     var arcaneSurge = World.getCardStacks(state, 'arcane_surge') > 0;
     var glassMult = World.getCardStacks(state, 'glass_crown') > 0 ? 1.4 : 1;
     var heavyMult = (1 + 0.25 * World.getCardStacks(state, 'heavy_boulders')) * glassMult;
@@ -1486,11 +1494,21 @@ Bitcrown.Game = (function () {
     return true;
   }
 
-  function fireEnemyProjectile(state, enemy, wall) {
+  function isWallBetween(wall, x1, x2) {
+    if (!wall) {
+      return false;
+    }
+    var minX = Math.min(x1, x2);
+    var maxX = Math.max(x1, x2);
+    return wall.x > minX && wall.x < maxX;
+  }
+
+  function fireEnemyProjectile(state, enemy, wall, canTargetKing, reachedStructure) {
     var startX = enemy.x;
     var startY = enemy.y - enemy.height * 0.65;
     var burst = enemy.burstCount || 1;
     var isArcing = enemy.projType === 'fireball' || enemy.projType === 'wyvern_fire';
+    var targetKing = false;
 
     var baseTargetX = 0;
     var baseTargetY = CONFIG.GROUND_Y - 18;
@@ -1498,10 +1516,15 @@ Bitcrown.Game = (function () {
       if (Math.abs(state.king.x) <= 140 && Math.random() < 0.45) {
         baseTargetX = state.king.x;
         baseTargetY = CONFIG.GROUND_Y - 8;
+        targetKing = true;
       } else {
         baseTargetX = state.keep.x;
         baseTargetY = CONFIG.GROUND_Y - 16;
       }
+    } else if (enemy.type === 'garcher' && canTargetKing && (!reachedStructure || Math.random() < 0.5)) {
+      baseTargetX = state.king.x;
+      baseTargetY = CONFIG.GROUND_Y - 10;
+      targetKing = true;
     } else if (wall && !enemy.ignoreWall) {
       baseTargetX = wall.x;
       baseTargetY = CONFIG.GROUND_Y - 14;
@@ -1510,7 +1533,8 @@ Bitcrown.Game = (function () {
       baseTargetY = CONFIG.GROUND_Y - 16;
     }
 
-    var gravity = isArcing ? 190 : 35;
+    var gravity = isArcing ? 190 : (targetKing ? 65 : 35);
+    var projSpeed = (targetKing && !isArcing) ? Math.min(enemy.projSpeed, 120) : enemy.projSpeed;
 
     if (enemy.projType === 'void_orb') {
       playSfx('enemy_void_orb');
@@ -1526,7 +1550,7 @@ Bitcrown.Game = (function () {
       var ty = baseTargetY - (burst > 1 ? b * 3 : 0);
       var dx = tx - startX;
       var dy = ty - startY;
-      var t = Math.max(0.28, Math.abs(dx) / enemy.projSpeed);
+      var t = Math.max(0.28, Math.abs(dx) / projSpeed);
       var vx = dx / t;
       var vy = (dy - 0.5 * gravity * t * t) / t;
 
@@ -1580,10 +1604,11 @@ Bitcrown.Game = (function () {
             spawnVfx(state, 'solar_hit_spark', state.king.x + state.king.facing * 8, p.y, { scale: 0.85 });
           }
           removed = true;
-        } else {
+        } else if (state.king.hitCooldown <= 0) {
           var died = hitKingWithHazard(state, p.x);
           removed = true;
           if (died) {
+            state.enemyProjectiles.splice(i, 1);
             return;
           }
         }
@@ -1691,8 +1716,8 @@ Bitcrown.Game = (function () {
           ? wall.x - wallHalfW - enemy.radius
           : wall.x + wallHalfW + enemy.radius;
         if (
-          (enemy.side === 'left' && enemy.x <= wallStopX + (enemy.ranged ? enemy.attackRange + 4 : 2)) ||
-          (enemy.side === 'right' && enemy.x >= wallStopX - (enemy.ranged ? enemy.attackRange + 4 : 2))
+          (enemy.side === 'left' && enemy.x <= wallStopX + 2) ||
+          (enemy.side === 'right' && enemy.x >= wallStopX - 2)
         ) {
           baseStopX = wallStopX;
           attackingWall = true;
@@ -1706,9 +1731,15 @@ Bitcrown.Game = (function () {
           : baseStopX + enemy.attackRange;
       }
 
-      var reachedTarget =
+      var reachedStructure =
         (enemy.dir > 0 && enemy.x >= targetStopX) ||
         (enemy.dir < 0 && enemy.x <= targetStopX);
+      var canTargetKing = (
+        enemy.type === 'garcher' &&
+        Math.abs(state.king.x - enemy.x) <= enemy.attackRange &&
+        !isWallBetween(attackingWall ? wall : null, enemy.x, state.king.x)
+      );
+      var reachedTarget = reachedStructure || canTargetKing;
 
       if (!reachedTarget) {
         enemy.x += enemy.dir * enemy.speed * slowFactor * dt;
@@ -1743,7 +1774,7 @@ Bitcrown.Game = (function () {
         if (enemy.attackTimer <= 0) {
           enemy.attackTimer = enemy.attackInterval;
           if (enemy.ranged) {
-            fireEnemyProjectile(state, enemy, getBlockingWall(state, enemy.side));
+            fireEnemyProjectile(state, enemy, attackingWall ? wall : null, canTargetKing, reachedStructure);
           } else if (attackingWall && wall) {
             var thornsDmg = damageWall(state, wall, enemy.damage, false);
             if (thornsDmg > 0) {
