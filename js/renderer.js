@@ -47,6 +47,7 @@ Bitcrown.Renderer = (function () {
   }
 
   function drawSky(ctx, state, theme) {
+    Bitcrown._lastState = state;
     var bandH = Math.ceil(CONFIG.GROUND_Y / 4);
     for (var i = 0; i < 4; i++) {
       ctx.fillStyle = theme.bands[i];
@@ -100,21 +101,56 @@ Bitcrown.Renderer = (function () {
       }
     }
 
-    // Drifting pixel clouds (brings Title & Day sky alive)
-    if (state.phase === 'title' || state.phase === 'day' || state.phase === 'dawn' || state.phase === 'dusk') {
-      var cloudCol = state.phase === 'dusk' ? 'rgba(255, 200, 175, 0.35)' : 'rgba(245, 248, 255, 0.38)';
-      ctx.fillStyle = cloudCol;
-      for (var c = 0; c < 4; c++) {
-        var cw = c % 2 === 0 ? 34 : 24;
-        var cx = Math.round(((c * 92 + state.time * (5 + c * 1.4)) % (CONFIG.WIDTH + 60)) - 30);
-        var cy = 18 + (c % 3) * 14;
-        ctx.fillRect(cx, cy, cw, 5);
-        ctx.fillRect(cx + 5, cy - 3, cw - 10, 4);
+    // Drifting pixel clouds per stage (falls back cleanly to flat rects if not ready)
+    var stageObj = World.getStage(state);
+    var sid = stageObj.id === 1 ? 'greenvale' : stageObj.id === 2 ? 'duskwood' : stageObj.id === 3 ? 'frostpeak' : stageObj.id === 4 ? 'ashlands' : 'citadel';
+    if (state.phase === 'title' || state.phase === 'day' || state.phase === 'dawn' || state.phase === 'dusk' || state.phase === 'night') {
+      var anyCloudReady = Assets.isReady('stage_' + sid + '_cloud_1');
+      if (anyCloudReady) {
+        ctx.save();
+        ctx.globalAlpha = state.phase === 'night' ? 0.35 : state.phase === 'dusk' ? 0.65 : 0.92;
+        for (var c2 = 0; c2 < 4; c2++) {
+          var ck = 'stage_' + sid + '_cloud_' + ((c2 % 3) + 1);
+          var cx2 = Math.round(((c2 * 105 + state.time * (4.5 + c2 * 1.2)) % (CONFIG.WIDTH + 110)) - 55);
+          var cy2 = 42 + (c2 % 3) * 14;
+          Assets.drawFrame(ctx, ck, 0, cx2, cy2, { scale: 0.14 });
+        }
+        ctx.restore();
+      } else if (state.phase !== 'night') {
+        var cloudCol = state.phase === 'dusk' ? 'rgba(255, 200, 175, 0.35)' : 'rgba(245, 248, 255, 0.38)';
+        ctx.fillStyle = cloudCol;
+        for (var c = 0; c < 4; c++) {
+          var cw = c % 2 === 0 ? 34 : 24;
+          var cx = Math.round(((c * 92 + state.time * (5 + c * 1.4)) % (CONFIG.WIDTH + 60)) - 30);
+          var cy = 18 + (c % 3) * 14;
+          ctx.fillRect(cx, cy, cw, 5);
+          ctx.fillRect(cx + 5, cy - 3, cw - 10, 4);
+        }
       }
     }
   }
 
   function drawParallax(ctx, camX, theme) {
+    var stageObj = Bitcrown.World ? Bitcrown.World.getStage(Bitcrown._lastState || { stageId: 1 }) : { id: 1 };
+    var sid = stageObj.id === 1 ? 'greenvale' : stageObj.id === 2 ? 'duskwood' : stageObj.id === 3 ? 'frostpeak' : stageObj.id === 4 ? 'ashlands' : 'citadel';
+    var pImg = Assets.getImage('stage_' + sid + '_parallax');
+    if (pImg) {
+      var drawW = CONFIG.WIDTH;
+      var drawH = CONFIG.HEIGHT;
+      var mOff = Math.round((camX * 0.14) % drawW);
+      if (mOff < 0) mOff += drawW;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pImg, -mOff, 0, drawW, drawH);
+      ctx.drawImage(pImg, drawW - mOff, 0, drawW, drawH);
+      if (theme.ambientDarkness > 0) {
+        ctx.fillStyle = 'rgba(10, 12, 28, ' + Math.min(0.62, theme.ambientDarkness * 0.65).toFixed(2) + ')';
+        ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.GROUND_Y);
+      }
+      ctx.restore();
+      return;
+    }
+
     ctx.fillStyle = theme.mountain;
     var mOffset = Math.round(camX * 0.18);
     var mountainW = 64;
@@ -144,15 +180,25 @@ Bitcrown.Renderer = (function () {
 
   function drawForestEdges(ctx, camX, stage) {
     var p = stage.palette;
+    var sid = stage.id === 1 ? 'greenvale' : stage.id === 2 ? 'duskwood' : stage.id === 3 ? 'frostpeak' : stage.id === 4 ? 'ashlands' : 'citadel';
+    var hasProps = Assets.isReady('stage_' + sid + '_prop_1');
     var leftEdge = -290;
     var rightEdge = 290;
-    var step = 20;
+    var step = hasProps ? 38 : 20;
 
-    function drawPine(worldX, h) {
+    function drawPine(worldX, idx) {
       var sx = worldToScreenX(worldX, camX);
-      if (sx < -30 || sx > CONFIG.WIDTH + 30) {
+      if (sx < -40 || sx > CONFIG.WIDTH + 40) {
         return;
       }
+      if (hasProps) {
+        var pi = (Math.abs(idx) % 3) + 1;
+        var pScale = pi === 3 ? 0.14 : 0.18;
+        if (Assets.drawFrame(ctx, 'stage_' + sid + '_prop_' + pi, 0, sx, CONFIG.GROUND_Y + 2, { scale: pScale })) {
+          return;
+        }
+      }
+      var h = 26 + Math.abs((worldX * 13) % 12);
       ctx.fillStyle = p.pineTrunk;
       ctx.fillRect(sx - 2, CONFIG.GROUND_Y - 10, 4, 10);
       ctx.fillStyle = p.pineDark;
@@ -167,17 +213,50 @@ Bitcrown.Renderer = (function () {
       }
     }
 
+    var pIdx = 0;
     for (var lx = CONFIG.WORLD_MIN_X; lx <= leftEdge; lx += step) {
-      drawPine(lx, 26 + Math.abs((lx * 13) % 12));
+      drawPine(lx, pIdx++);
     }
     for (var rx = rightEdge; rx <= CONFIG.WORLD_MAX_X; rx += step) {
-      drawPine(rx, 26 + Math.abs((rx * 17) % 12));
+      drawPine(rx, pIdx++);
     }
   }
 
   function drawGround(ctx, camX, stage, time) {
     var p = stage.palette;
     var gy = CONFIG.GROUND_Y;
+    var sid = stage.id === 1 ? 'greenvale' : stage.id === 2 ? 'duskwood' : stage.id === 3 ? 'frostpeak' : stage.id === 4 ? 'ashlands' : 'citadel';
+    var grassImg = Assets.getImage('stage_' + sid + '_grass');
+    var roadImg = Assets.getImage('stage_' + sid + '_road');
+
+    if (grassImg) {
+      var tileW = 100;
+      var tileH = CONFIG.HEIGHT - gy + 4;
+      var startTile = Math.floor(camX / tileW) * tileW;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (var gx = startTile; gx < camX + CONFIG.WIDTH + tileW; gx += tileW) {
+        var gsx = worldToScreenX(gx, camX);
+        ctx.drawImage(grassImg, gsx, gy - 2, tileW, tileH);
+      }
+      if (roadImg) {
+        var rLeft = worldToScreenX(-240, camX);
+        var rRight = worldToScreenX(240, camX);
+        var rCl = Math.max(0, rLeft);
+        var rCr = Math.min(CONFIG.WIDTH, rRight);
+        if (rCr > rCl) {
+          ctx.beginPath();
+          ctx.rect(rCl, gy - 2, rCr - rCl, tileH);
+          ctx.clip();
+          for (var rx2 = startTile; rx2 < camX + CONFIG.WIDTH + tileW; rx2 += tileW) {
+            ctx.drawImage(roadImg, worldToScreenX(rx2, camX), gy - 2, tileW, tileH);
+          }
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
     ctx.fillStyle = p.grassTop;
     ctx.fillRect(0, gy, CONFIG.WIDTH, 3);
     ctx.fillStyle = p.grassMid;
@@ -293,7 +372,27 @@ Bitcrown.Renderer = (function () {
       return;
     }
 
-    if (!Assets.drawFrame(ctx, 'keep', 0, sx, gy, { flashWhite: flash })) {
+    // Draw archer(s) BEHIND the keep (lower z-order & lowered Y so they stand inside the battlements!)
+    var keepFlip = false;
+    var keepDist = CONFIG.KEEP.range + 20;
+    for (var ke = 0; ke < state.enemies.length; ke++) {
+      var kDist = Math.abs(state.enemies[ke].x - keep.x);
+      if (kDist < keepDist) {
+        keepDist = kDist;
+        keepFlip = state.enemies[ke].x < keep.x;
+      }
+    }
+    var keepArchF = Math.floor(state.time * 4) % 4;
+    if (!Assets.drawFrame(ctx, 'archer', keepArchF, sx - 6, gy - 36, { flipX: keepFlip, scale: 0.10 })) {
+      Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx - 10, gy - 48, keepFlip, false);
+    }
+    if (World.getCardStacks(state, 'royal_guard') > 0) {
+      if (!Assets.drawFrame(ctx, 'archer', keepArchF, sx + 6, gy - 36, { flipX: keepFlip, scale: 0.10 })) {
+        Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx + 2, gy - 48, keepFlip, false);
+      }
+    }
+
+    if (!Assets.drawFrame(ctx, 'keep', 0, sx, gy + 2, { scale: 0.175, flashWhite: flash })) {
       ctx.fillStyle = flash ? '#ffffff' : '#6b728e';
       ctx.fillRect(sx - 22, gy - 36, 44, 36);
       ctx.fillStyle = flash ? '#ffffff' : '#4d536b';
@@ -332,24 +431,6 @@ Bitcrown.Renderer = (function () {
       ctx.fillRect(sx + 8, gy - 63 + wave, 3, 3);
     }
 
-    var keepFlip = false;
-    var keepDist = CONFIG.KEEP.range + 20;
-    for (var ke = 0; ke < state.enemies.length; ke++) {
-      var kDist = Math.abs(state.enemies[ke].x - keep.x);
-      if (kDist < keepDist) {
-        keepDist = kDist;
-        keepFlip = state.enemies[ke].x < keep.x;
-      }
-    }
-    if (!Assets.drawFrame(ctx, 'archer', 0, sx - 6, gy - 47, { flipX: keepFlip })) {
-      Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx - 10, gy - 59, keepFlip, false);
-    }
-    if (World.getCardStacks(state, 'royal_guard') > 0) {
-      if (!Assets.drawFrame(ctx, 'archer', 0, sx + 6, gy - 47, { flipX: keepFlip })) {
-        Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx + 2, gy - 59, keepFlip, false);
-      }
-    }
-
     if (state.rally.activeTimer > 0 && Math.floor(state.time * 10) % 2 === 0) {
       ctx.fillStyle = '#ffe66d';
       ctx.fillRect(sx - 23, gy - 41, 2, 2);
@@ -385,7 +466,9 @@ Bitcrown.Renderer = (function () {
       }
 
       if (slot.type === 'farm') {
-        if (!Assets.drawFrame(ctx, 'farm', slot.level - 1, sx, gy, {})) {
+        var fKey = 'farm_' + Math.max(1, Math.min(4, slot.level));
+        var fScale = slot.level >= 4 ? 0.135 : 0.14;
+        if (!Assets.drawFrame(ctx, fKey, 0, sx, gy + 1, { scale: fScale })) {
           ctx.fillStyle = '#593722';
           ctx.fillRect(sx - 15, gy - 3, 30, 3);
           ctx.fillStyle = '#3c2415';
@@ -428,7 +511,10 @@ Bitcrown.Renderer = (function () {
         var flash = slot.hitFlash > 0;
         var ratio = slot.hp / slot.maxHp;
 
-        if (!Assets.drawFrame(ctx, 'wall', slot.level - 1, sx, gy, { flashWhite: flash })) {
+        var wKey = 'wall_' + Math.max(1, Math.min(5, slot.level));
+        var wScales = [0.14, 0.13, 0.125, 0.125, 0.12];
+        var wScale = wScales[Math.max(0, Math.min(4, slot.level - 1))];
+        if (!Assets.drawFrame(ctx, wKey, 0, sx, gy + 1, { scale: wScale, flashWhite: flash })) {
           if (slot.level <= 1) {
             ctx.fillStyle = flash ? '#ffffff' : '#7a4b2a';
             ctx.fillRect(sx - 7, gy - 24, 14, 24);
@@ -506,7 +592,10 @@ Bitcrown.Renderer = (function () {
       } else if (slot.type === 'tower') {
         var topOffset = slot.level >= 4 ? 7 : slot.level >= 2 ? 4 : 0;
 
-        if (!Assets.drawFrame(ctx, 'tower', slot.level - 1, sx, gy, {})) {
+        var tKey = 'tower_' + Math.max(1, Math.min(5, slot.level));
+        var tScales = [0.115, 0.11, 0.11, 0.105, 0.095];
+        var tScale = tScales[Math.max(0, Math.min(4, slot.level - 1))];
+        if (!Assets.drawFrame(ctx, tKey, 0, sx, gy + 1, { scale: tScale })) {
           if (slot.level <= 1) {
             ctx.fillStyle = '#5c3820';
             ctx.fillRect(sx - 8, gy - 26, 3, 26);
@@ -574,21 +663,23 @@ Bitcrown.Renderer = (function () {
           }
         }
         var archerBottomY = gy - 28 - topOffset;
+        var tArchF = Math.floor(state.time * 4 + i) % 4;
         if (slot.level >= 4) {
-          if (!Assets.drawFrame(ctx, 'archer', 0, sx - 4, archerBottomY, { flipX: flip })) {
+          if (!Assets.drawFrame(ctx, 'archer', tArchF, sx - 4, archerBottomY, { flipX: flip, scale: 0.10 })) {
             Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx - 8, gy - 40 - topOffset, flip, false);
           }
-          if (!Assets.drawFrame(ctx, 'archer', 0, sx + 4, archerBottomY, { flipX: flip })) {
+          if (!Assets.drawFrame(ctx, 'archer', tArchF, sx + 4, archerBottomY, { flipX: flip, scale: 0.10 })) {
             Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx, gy - 40 - topOffset, flip, false);
           }
         } else {
-          if (!Assets.drawFrame(ctx, 'archer', 0, sx, archerBottomY, { flipX: flip })) {
+          if (!Assets.drawFrame(ctx, 'archer', tArchF, sx, archerBottomY, { flipX: flip, scale: 0.10 })) {
             Sprites.drawSprite(ctx, Sprites.ARCHER, Sprites.PALETTES.archer, sx - 4, gy - 40 - topOffset, flip, false);
           }
         }
         drawLevelPips(ctx, sx, gy + 2, slot.level);
       } else if (slot.type === 'catapult') {
-        if (!Assets.drawFrame(ctx, 'catapult', slot.level - 1, sx, gy, { flipX: slot.side === 'left' })) {
+        var cKey = 'catapult_' + Math.max(1, Math.min(5, slot.level));
+        if (!Assets.drawFrame(ctx, cKey, 0, sx, gy + 1, { flipX: slot.side === 'left', scale: 0.13 })) {
           var dir = slot.side === 'left' ? -1 : 1;
           var wood = slot.level >= 4 ? '#3d4559' : slot.level >= 2 ? '#61412b' : '#7d4d2c';
           var trim = slot.level >= 5 ? '#ffd24a' : slot.level >= 3 ? '#9aa3ba' : '#a87444';
@@ -704,8 +795,64 @@ Bitcrown.Renderer = (function () {
         ctx.fillRect(sx - Math.round(enemy.width / 2) - 1, drawY - 1, enemy.width + 2, enemy.height + 2);
       }
 
-      if (!Assets.drawFrame(ctx, enemy.type, frameIdx, sx, Math.round(enemy.y), { flipX: flip, flashWhite: flash })) {
-        Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+      if (enemy.type === 'necromancer') {
+        var nState = (enemy.animStateTimer > 0 && enemy.animState) ? enemy.animState : 'move';
+        var nKey = nState === 'attack' ? 'necromancer_attack' : (nState === 'summon' ? 'necromancer_summon' : 'necromancer');
+        var nDur = 0.60;
+        var nFrame = nState === 'move'
+          ? Math.floor(state.time * 8 + i) % 6
+          : Math.min(5, Math.floor(((nDur - enemy.animStateTimer) / nDur) * 6));
+        if (!Assets.drawFrame(ctx, nKey, nFrame, sx, Math.round(enemy.y) + 4, { flipX: flip, scale: 0.40, flashWhite: flash })) {
+          Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+        }
+      } else if (enemy.type === 'troll') {
+        var tState = (enemy.animStateTimer > 0 && enemy.animState) ? enemy.animState : 'move';
+        var tKey = tState === 'attack' ? 'troll_attack' : (tState === 'summon' ? 'troll_summon' : 'troll');
+        var tMax = tState === 'summon' ? 5 : 6;
+        var tDur = tState === 'summon' ? 0.50 : 0.60;
+        var tFrame = tState === 'move'
+          ? Math.floor(enemy.animTime * 1.4) % 6
+          : Math.min(tMax - 1, Math.floor(((tDur - enemy.animStateTimer) / tDur) * tMax));
+        if (!Assets.drawFrame(ctx, tKey, tFrame, sx, Math.round(enemy.y) + 4, { flipX: flip, scale: 0.50, flashWhite: flash })) {
+          Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+        }
+      } else if (enemy.type === 'wyvern') {
+        var wyState = (enemy.animStateTimer > 0 && enemy.animState) ? enemy.animState : 'move';
+        var wyKey = wyState === 'attack' ? 'wyvern_attack' : (wyState === 'summon' ? 'wyvern_summon' : 'wyvern');
+        var wyMax = wyState === 'summon' ? 5 : 6;
+        var wyDur = wyState === 'summon' ? 0.50 : 0.60;
+        var wyFrame = wyState === 'move'
+          ? Math.floor(state.time * 8 + i) % 6
+          : Math.min(wyMax - 1, Math.floor(((wyDur - enemy.animStateTimer) / wyDur) * wyMax));
+        if (!Assets.drawFrame(ctx, wyKey, wyFrame, sx, Math.round(enemy.y) + 12, { flipX: flip, scale: 0.55, flashWhite: flash })) {
+          Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+        }
+      } else if (enemy.type === 'warlord') {
+        var wlState = (enemy.animStateTimer > 0 && enemy.animState) ? enemy.animState : 'move';
+        var wlKey = wlState === 'attack' ? 'warlord_attack' : (wlState === 'summon' ? 'warlord_summon' : 'warlord');
+        var wlMax = wlState === 'summon' ? 5 : 6;
+        var wlDur = wlState === 'summon' ? 0.50 : 0.60;
+        var wlFrame = wlState === 'move'
+          ? Math.floor(enemy.animTime * 1.4) % 6
+          : Math.min(wlMax - 1, Math.floor(((wlDur - enemy.animStateTimer) / wlDur) * wlMax));
+        if (!Assets.drawFrame(ctx, wlKey, wlFrame, sx, Math.round(enemy.y) + 4, { flipX: flip, scale: 0.40, flashWhite: flash })) {
+          Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+        }
+      } else {
+        var ENEMY_SCALES = {
+          slime: 0.085,
+          goblin: 0.10,
+          skeleton: 0.11,
+          bat: 0.095,
+          sapper: 0.10,
+          garcher: 0.125,
+          mage: 0.135
+        };
+        var eF = Math.floor(state.time * 8 + i) % 6;
+        var eSc = ENEMY_SCALES[enemy.type] || 0.11;
+        if (!Assets.drawFrame(ctx, enemy.type, eF, sx, Math.round(enemy.y) + 1, { flipX: flip, scale: eSc, flashWhite: flash })) {
+          Sprites.drawSprite(ctx, sprite, pal, sx - Math.round(enemy.width / 2), drawY, flip, flash);
+        }
       }
 
       if (enemy.elite) {
@@ -792,45 +939,66 @@ Bitcrown.Renderer = (function () {
     var heroFrame = king.animTime > 0 ? (1 + (Math.floor(king.animTime) % 2)) : 0;
     var sprite = heroFrame === 0 ? set.idle : (heroFrame === 1 ? set.walk1 : set.walk2);
 
+    var HERO_SCALES = {
+      squire: 0.115,
+      king: 0.125,
+      warden: 0.15,
+      alchemist: 0.14,
+      ranger: 0.165,
+      pyromancer: 0.165,
+      frostblade: 0.175,
+      valkyrie: 0.21,
+      solarius: 0.135,
+      lord_shinobi: 0.21
+    };
+    var PROJ_SCALES = {
+      solar_lance_proj: 0.14,
+      ranger_arrow: 0.12,
+      ranger_arrow_fire: 0.12,
+      pyromancer_fireball: 0.13,
+      frostblade_wave: 0.15,
+      valkyrie_spear_proj: 0.13,
+      alchemist_bomb_proj: 0.14
+    };
     var flip = king.facing < 0;
     if (hero.id === 'lord_shinobi' && king.shinobi) {
       var sh = king.shinobi;
       var shKey = 'lord_shinobi';
-      var shFrame = Math.floor(state.time * 8) % 6;
-      var shScale = 0.65;
-      var shAnchorY = CONFIG.GROUND_Y + 3;
+      var shFrame = Math.floor(state.time * 7) % 4;
+      var shScale = 0.21;
+      var shAnchorY = CONFIG.GROUND_Y + 2;
 
       if (sh.meteorStage === 1) {
         shKey = 'lord_shinobi_q_cast';
-        shFrame = Math.min(5, Math.floor((0.50 - sh.meteorTimer) * 12));
-        shScale = 0.72;
-        shAnchorY = CONFIG.GROUND_Y + 5;
+        shFrame = Math.min(4, Math.floor(((0.50 - sh.meteorTimer) / 0.50) * 5));
+        shScale = 0.22;
+        shAnchorY = CONFIG.GROUND_Y + 3;
       } else if (sh.titanTimer > 0) {
-        shScale = 0.86;
-        shAnchorY = CONFIG.GROUND_Y + 6;
+        shScale = 0.24;
+        shAnchorY = CONFIG.GROUND_Y + 4;
         if (sh.state === 'transform' && sh.stateTimer > 0) {
           shKey = 'lord_shinobi_transform';
-          shFrame = Math.min(7, Math.floor((0.67 - sh.stateTimer) * 12));
+          shFrame = Math.min(4, Math.floor(((0.67 - sh.stateTimer) / 0.67) * 5));
         } else if (sh.state === 'titan_atk' && sh.stateTimer > 0) {
           shKey = 'lord_shinobi_titan_atk';
-          shFrame = Math.min(7, Math.floor((0.57 - sh.stateTimer) * 14));
+          shFrame = Math.min(5, Math.floor(((0.57 - sh.stateTimer) / 0.57) * 6));
         } else if (sh.state === 'titan_blk' && sh.stateTimer > 0) {
           shKey = 'lord_shinobi_titan_blk';
-          shFrame = Math.min(3, Math.floor((0.42 - sh.stateTimer) * 10));
+          shFrame = Math.min(3, Math.floor(((0.42 - sh.stateTimer) / 0.42) * 4));
         } else {
           shKey = 'lord_shinobi_titan_idle';
-          shFrame = Math.floor(state.time * 8) % 6;
+          shFrame = Math.floor(state.time * 7) % 4;
         }
       } else {
         if (sh.state === 'fire' && sh.stateTimer > 0) {
           shKey = 'lord_shinobi_fire';
-          shFrame = Math.min(5, Math.floor((0.50 - sh.stateTimer) * 12));
+          shFrame = Math.min(5, Math.floor(((0.50 - sh.stateTimer) / 0.50) * 6));
         } else if (sh.state === 'block' && sh.stateTimer > 0) {
           shKey = 'lord_shinobi_block';
-          shFrame = Math.min(3, Math.floor((0.42 - sh.stateTimer) * 10));
+          shFrame = Math.min(3, Math.floor(((0.42 - sh.stateTimer) / 0.42) * 4));
         } else if (king.animTime > 0) {
           shKey = 'lord_shinobi_move';
-          shFrame = Math.floor(king.animTime * 1.4) % 8;
+          shFrame = Math.floor(king.animTime * 1.4) % 6;
         }
       }
 
@@ -842,20 +1010,23 @@ Bitcrown.Renderer = (function () {
       if (sh.meteorStage >= 2 && sh.meteorStage <= 4) {
         var msx = worldToScreenX(sh.meteorX, camX);
         var mFlip = sh.meteorFacing < 0;
-        var mKey = sh.meteorStage === 2 ? 'lord_shinobi_met1' : sh.meteorStage === 3 ? 'lord_shinobi_met2' : 'lord_shinobi_impact';
-        var mMax = sh.meteorStage === 4 ? 10 : 8;
+        var mKey = sh.meteorStage === 4 ? 'lord_shinobi_impact' : 'lord_shinobi_met1';
         var mDur = sh.meteorStage === 4 ? 0.83 : 0.58;
-        var mFrame = Math.min(mMax - 1, Math.floor(((mDur - sh.meteorTimer) / mDur) * mMax));
-        Assets.drawFrame(ctx, mKey, mFrame, msx - sh.meteorFacing * 10, CONFIG.GROUND_Y + 6, { flipX: mFlip, scale: 1.0 });
+        var mFrame = Math.min(1, Math.floor(((mDur - sh.meteorTimer) / mDur) * 2));
+        Assets.drawFrame(ctx, mKey, mFrame, msx - sh.meteorFacing * 6, CONFIG.GROUND_Y + 4, { flipX: mFlip, scale: 0.28 });
       }
 
       // Ongoing AOE Burn flames on scorched ground crater
-      if (sh.burnZoneTimer > 0 && Vfx) {
+      if (sh.burnZoneTimer > 0) {
         var bCenter = worldToScreenX(sh.burnZoneX, camX);
-        for (var bf = -2; bf <= 2; bf++) {
-          var bfx = bCenter + bf * 14;
-          if (bfx >= -10 && bfx <= CONFIG.WIDTH + 10) {
-            Vfx.drawFlame(ctx, bfx, CONFIG.GROUND_Y, state.time + bf * 0.35, 1);
+        if (!Assets.drawFrame(ctx, 'lord_shinobi_burn', 0, bCenter, CONFIG.GROUND_Y + 3, { scale: 0.26 })) {
+          if (Vfx) {
+            for (var bf = -2; bf <= 2; bf++) {
+              var bfx = bCenter + bf * 14;
+              if (bfx >= -10 && bfx <= CONFIG.WIDTH + 10) {
+                Vfx.drawFlame(ctx, bfx, CONFIG.GROUND_Y, state.time + bf * 0.35, 1);
+              }
+            }
           }
         }
       }
@@ -863,27 +1034,45 @@ Bitcrown.Renderer = (function () {
       var sol = king.solarius || { state: 'idle', stateTimer: 0 };
       var solKey = 'solarius';
       var solFrame = Math.floor(state.time * 8) % 6;
+      var solScale = 0.135;
       if (sol.state === 'nova' && sol.stateTimer > 0) {
         solKey = 'solarius_nova';
-        solFrame = Math.min(7, Math.floor((0.67 - sol.stateTimer) * 12));
+        solFrame = Math.min(5, Math.floor(((0.67 - sol.stateTimer) / 0.67) * 6));
+        solScale = 0.145;
       } else if (sol.state === 'lance' && sol.stateTimer > 0) {
         solKey = 'solarius_lance';
-        solFrame = Math.min(5, Math.floor((0.50 - sol.stateTimer) * 12));
+        solFrame = Math.min(4, Math.floor(((0.50 - sol.stateTimer) / 0.50) * 5));
       } else if (sol.state === 'block' && sol.stateTimer > 0) {
         solKey = 'solarius_block';
-        solFrame = Math.min(3, Math.floor((0.40 - sol.stateTimer) * 10));
+        solFrame = Math.min(3, Math.floor(((0.40 - sol.stateTimer) / 0.40) * 4));
       } else if (king.animTime > 0) {
         solKey = 'solarius_move';
-        solFrame = Math.floor(king.animTime * 1.4) % 8;
+        solFrame = Math.floor(king.animTime * 1.4) % 6;
       }
-      if (!Assets.drawFrame(ctx, solKey, solFrame, sx, CONFIG.GROUND_Y + 3, { flipX: flip, scale: 0.65, flashWhite: king.hurtFlash > 0 })) {
+      if (!Assets.drawFrame(ctx, solKey, solFrame, sx, CONFIG.GROUND_Y + 2, { flipX: flip, scale: solScale, flashWhite: king.hurtFlash > 0 })) {
         Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
       }
-    } else if (!Assets.drawFrame(ctx, hero.id, heroFrame, sx, CONFIG.GROUND_Y, { flipX: flip, flashWhite: king.hurtFlash > 0 })) {
-      Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
+    } else {
+      var hScale = HERO_SCALES[hero.id] || 0.14;
+      var hKey = hero.id;
+      var hFrame = Math.floor(state.time * 7) % 4;
+      if (king.animState && king.animStateTimer > 0 && king.animStateDur > 0) {
+        var stKey = hero.id + '_' + king.animState;
+        if (Assets.isReady(stKey)) {
+          hKey = stKey;
+          var stMax = Assets.MANIFEST[stKey].frames || 4;
+          hFrame = Math.min(stMax - 1, Math.floor(((king.animStateDur - king.animStateTimer) / king.animStateDur) * stMax));
+        }
+      } else if (king.animTime > 0 && Assets.isReady(hero.id + '_move')) {
+        hKey = hero.id + '_move';
+        hFrame = Math.floor(king.animTime * 1.5) % 6;
+      }
+      if (!Assets.drawFrame(ctx, hKey, hFrame, sx, CONFIG.GROUND_Y + 2, { flipX: flip, scale: hScale, flashWhite: king.hurtFlash > 0 })) {
+        Sprites.drawSprite(ctx, sprite, set.palette, sx - 6, CONFIG.GROUND_Y - 16, flip, king.hurtFlash > 0);
+      }
     }
 
-    if (hero.shieldBlock && hero.id !== 'lord_shinobi' && hero.id !== 'solarius') {
+    if (hero.shieldBlock && hero.id !== 'lord_shinobi' && hero.id !== 'solarius' && hero.id !== 'warden' && hero.id !== 'valkyrie') {
       ctx.fillStyle = '#9db4ff';
       ctx.fillRect(sx + king.facing * 6, CONFIG.GROUND_Y - 11, 1, 5);
     }
@@ -897,6 +1086,15 @@ Bitcrown.Renderer = (function () {
   }
 
   function drawArrows(ctx, state, camX) {
+    var PROJ_SCALES = {
+      solar_lance_proj: 0.14,
+      ranger_arrow: 0.12,
+      ranger_arrow_fire: 0.12,
+      pyromancer_fireball: 0.13,
+      frostblade_wave: 0.15,
+      valkyrie_spear_proj: 0.13,
+      alchemist_bomb_proj: 0.14
+    };
     for (var i = 0; i < state.arrows.length; i++) {
       var a = state.arrows[i];
       var sx = worldToScreenX(a.x, camX);
@@ -905,8 +1103,10 @@ Bitcrown.Renderer = (function () {
         continue;
       }
       if (a.projSprite && Assets.isReady(a.projSprite)) {
-        var pf = Math.floor(state.time * 16 + i) % 4;
-        Assets.drawFrame(ctx, a.projSprite, pf, sx, sy + 4, { flipX: a.vx < 0, scale: 0.85 });
+        var maxF = (Assets.MANIFEST[a.projSprite] && Assets.MANIFEST[a.projSprite].frames) || 1;
+        var pf = maxF > 1 ? (Math.floor(state.time * 12 + i) % maxF) : 0;
+        var psc = PROJ_SCALES[a.projSprite] || 0.14;
+        Assets.drawFrame(ctx, a.projSprite, pf, sx, sy + 5, { flipX: a.vx < 0, scale: psc });
         continue;
       }
       var dirX = a.vx >= 0 ? 1 : -1;
@@ -924,7 +1124,12 @@ Bitcrown.Renderer = (function () {
       var b = state.boulders[i];
       var sx = worldToScreenX(b.x, camX);
       var sy = Math.round(b.y);
-      if (sx < -12 || sx > CONFIG.WIDTH + 12) {
+      if (sx < -16 || sx > CONFIG.WIDTH + 16) {
+        continue;
+      }
+      var bKey = b.fire ? 'boulder_fire' : b.slow ? 'boulder_frost' : 'boulder';
+      if (Assets.isReady(bKey)) {
+        Assets.drawFrame(ctx, bKey, 0, sx, sy + 7, { flipX: b.vx < 0, scale: 0.08 });
         continue;
       }
       if (b.fire) {
@@ -968,12 +1173,20 @@ Bitcrown.Renderer = (function () {
       }
 
       if (p.type === 'dark_arrow') {
+        if (Assets.isReady('garcher_arrow')) {
+          Assets.drawFrame(ctx, 'garcher_arrow', 0, sx, sy + 2, { flipX: p.vx < 0, scale: 0.11 });
+          continue;
+        }
         var dirX = p.vx >= 0 ? 1 : -1;
         ctx.fillStyle = '#2d1e2f';
         ctx.fillRect(sx - dirX * 2, sy, 4, 1);
         ctx.fillStyle = '#ff3838';
         ctx.fillRect(sx + dirX * 2, sy, 1, 1);
       } else if (p.type === 'void_orb') {
+        if (Assets.isReady('necro_void_orb')) {
+          Assets.drawFrame(ctx, 'necro_void_orb', 0, sx, sy + 6, { flipX: p.vx < 0, scale: 0.28 });
+          continue;
+        }
         var vdir = p.vx >= 0 ? 1 : -1;
         ctx.fillStyle = 'rgba(176, 110, 243, 0.45)';
         ctx.fillRect(sx - vdir * 6, sy - 2, 5, 4);
@@ -984,7 +1197,16 @@ Bitcrown.Renderer = (function () {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(sx - 1, sy - 1, 2, 2);
       } else {
-        // fireball / wyvern_fire with blazing trail
+        // fireball / wyvern_fire with blazing trail (custom cyan-gold Wyvern breath!)
+        if (p.type === 'wyvern_fire' && Assets.isReady('wyvern_fire_proj')) {
+          var wff = Math.floor(state.time * 12 + i) % 4;
+          Assets.drawFrame(ctx, 'wyvern_fire_proj', wff, sx, sy + 6, { flipX: p.vx < 0, scale: 0.28 });
+          continue;
+        }
+        if (p.type === 'fireball' && Assets.isReady('mage_fireball')) {
+          Assets.drawFrame(ctx, 'mage_fireball', 0, sx, sy + 5, { flipX: p.vx < 0, scale: 0.11 });
+          continue;
+        }
         var fdir = p.vx >= 0 ? 1 : -1;
         ctx.fillStyle = 'rgba(255, 123, 41, 0.55)';
         ctx.fillRect(sx - fdir * 6, sy - 2, 5, 4);
@@ -1669,7 +1891,11 @@ Bitcrown.Renderer = (function () {
       ctx.fillStyle = rColor;
       ctx.fillRect(boxX + 12, boxY + 14, 40, 1);
       ctx.fillRect(boxX + 12, boxY + 61, 40, 1);
-      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 32, boxY + 56, { scale: 1.8 })) {
+      var LEG_GACHA_SCALES = {
+        squire: 0.22, king: 0.23, warden: 0.28, alchemist: 0.26, ranger: 0.30,
+        pyromancer: 0.30, frostblade: 0.32, valkyrie: 0.38, solarius: 0.22, lord_shinobi: 0.34
+      };
+      if (!Assets.drawFrame(ctx, rh.id, 0, boxX + 32, boxY + 56, { scale: LEG_GACHA_SCALES[rh.id] || 0.26 })) {
         Sprites.drawScaledSprite(ctx, rSet.idle, rSet.palette, boxX + 20, boxY + 22, 2, false, null);
       }
 
@@ -1856,7 +2082,11 @@ Bitcrown.Renderer = (function () {
       ctx.fillRect(84, 58, 152, 1);
       ctx.fillRect(84, 87, 152, 1);
 
-      if (!Assets.drawFrame(ctx, curHero.id, 0, 106, 85, { scale: 1.4, silhouette: !unlocked })) {
+      var LEG_CARD_SCALES = {
+      squire: 0.14, king: 0.15, warden: 0.18, alchemist: 0.17, ranger: 0.20,
+      pyromancer: 0.20, frostblade: 0.21, valkyrie: 0.25, solarius: 0.15, lord_shinobi: 0.22
+    };
+    if (!Assets.drawFrame(ctx, curHero.id, 0, 106, 85, { scale: LEG_CARD_SCALES[curHero.id] || 0.17, silhouette: !unlocked })) {
         Sprites.drawScaledSprite(
           ctx,
           hSet.idle,

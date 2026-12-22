@@ -10,7 +10,16 @@ Bitcrown.Vfx = (function () {
     gold_burst:        { duration: 0.52, scale: 1 },
     wind_spiral:       { duration: 0.52, scale: 1 },
     solar_nova_pillar: { duration: 0.56, scale: 1 },
-    solar_hit_spark:   { duration: 0.34, scale: 1 }
+    solar_hit_spark:   { duration: 0.34, scale: 1 },
+    boulder_impact:    { duration: 0.38, scale: 1 },
+    alchemist_bomb_hit:{ duration: 0.45, scale: 1 },
+    valkyrie_lightning:{ duration: 0.36, scale: 1 },
+    frostblade_shatter:{ duration: 0.42, scale: 1 },
+    pyromancer_explosion: { duration: 0.42, scale: 1 },
+    necro_void_hit:    { duration: 0.36, scale: 1 },
+    troll_slam_vfx:    { duration: 0.48, scale: 1 },
+    wyvern_fire_hit:   { duration: 0.45, scale: 1 },
+    warlord_slam_vfx:  { duration: 0.38, scale: 1 }
   };
 
   function ensureList(state) {
@@ -170,17 +179,66 @@ Bitcrown.Vfx = (function () {
         drawStar(ctx, cx, cy - 6, Math.round(4 * s), '#8ff073');
       }
     } else if (fx.type === 'solar_nova_pillar') {
-      var pf = Math.min(5, Math.floor(t * 6));
-      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_nova_pillar', pf, cx, cy + 4, { scale: s })) {
+      var pf = Math.min(1, Math.floor(t * 2));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_nova_pillar', pf, cx, cy + 4, { scale: s * 0.22 })) {
         return;
       }
       drawStar(ctx, cx, cy - 16, Math.round(10 * s), '#ff2e93');
     } else if (fx.type === 'solar_hit_spark') {
-      var sf = Math.min(3, Math.floor(t * 4));
-      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_hit_spark', sf, cx, cy + Math.round(8 * s), { scale: s })) {
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'solar_hit_spark', 0, cx, cy + Math.round(12 * s), { scale: s * 0.14 })) {
         return;
       }
       drawStar(ctx, cx, cy, Math.round(6 * s), '#ffe66d');
+    } else if (fx.type === 'alchemist_bomb_hit') {
+      var af = Math.min(2, Math.floor(t * 3));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'alchemist_bomb_hit', af, cx, cy + Math.round(14 * s), { scale: s * 0.16 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(8 * s), '#43f07a');
+    } else if (fx.type === 'valkyrie_lightning') {
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'valkyrie_lightning', 0, cx, cy + 4, { scale: s * 0.24 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy - 16, Math.round(8 * s), '#80f5ff');
+    } else if (fx.type === 'frostblade_shatter') {
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'frostblade_shatter', 0, cx, cy + Math.round(12 * s), { scale: s * 0.18 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(8 * s), '#70d6ff');
+    } else if (fx.type === 'pyromancer_explosion') {
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'pyromancer_explosion', 0, cx, cy + Math.round(12 * s), { scale: s * 0.20 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(8 * s), '#ff9f43');
+    } else if (fx.type === 'boulder_impact') {
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'boulder_impact', 0, cx, cy + 4, { scale: s * 0.14 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(8 * s), '#ff9f43');
+    } else if (fx.type === 'necro_void_hit') {
+      var nf = Math.min(2, Math.floor(t * 3));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'necro_void_hit', nf, cx, cy + Math.round(10 * s), { scale: s * 0.28 })) {
+        return;
+      }
+      drawRingDots(ctx, cx, cy, 8 * s, 8 * s, 8, fx.seed, 2, '#a64dff');
+    } else if (fx.type === 'troll_slam_vfx') {
+      var tf = Math.min(4, Math.floor(t * 5));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'troll_slam_vfx', tf, cx, cy + 4, { scale: s })) {
+        return;
+      }
+      drawRingDots(ctx, cx, cy, 12 * s, 4 * s, 8, fx.seed, 2, '#c9b596');
+    } else if (fx.type === 'wyvern_fire_hit') {
+      var wf = Math.min(4, Math.floor(t * 5));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'wyvern_fire_hit', wf, cx, cy + Math.round(11 * s), { scale: s * 0.34 })) {
+        return;
+      }
+      drawStar(ctx, cx, cy, Math.round(10 * s), '#30d5ff');
+    } else if (fx.type === 'warlord_slam_vfx') {
+      var wlf = Math.min(3, Math.floor(t * 4));
+      if (Bitcrown.Assets && Bitcrown.Assets.drawFrame(ctx, 'warlord_slam_vfx', wlf, cx, cy + 4, { scale: s })) {
+        return;
+      }
+      drawRingDots(ctx, cx, cy, 10 * s, 4 * s, 8, fx.seed, 2, '#ffb82e');
     }
   }
 
